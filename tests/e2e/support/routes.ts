@@ -32,6 +32,8 @@ export const TOOLS = {
   imageEditor: "/tools/image_editor/",
   /** 站点工具：转蛋机率计算机与模拟转蛋（cloudflare 负载，见 src/posts/tools/gacha_calculator.mdx） */
   gachaCalculator: "/tools/gacha_calculator/",
+  /** 站点工具：日文句子解析器（cloudflare 负载，见 src/posts/tools/japanese_analyzer.mdx） */
+  japaneseAnalyzer: "/tools/japanese_analyzer/",
 } as const;
 
 export const POSTS = {

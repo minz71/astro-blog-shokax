@@ -1,0 +1,17 @@
+---
+/**
+ * 全站正文字型 jf-openhuninn 是依原始碼掃出的「子集」（astro.config 的 Font.vite scanFiles，
+ * 只有原始碼裡出現過的約兩千多字）。解析器的釋義與解說是模型即時產生的，常用到子集外的字
+ * （団、駄、踏、懊悔…），缺的字會逐字退回系統黑體，同一行混著兩種字體。
+ *
+ * 這裡不加 ?subsets，vite-plugin-font 走 full 模式：整套字體依 unicode-range 切片，
+ * 只在這一頁載入，瀏覽器也只下載畫面上實際用到的切片。字體名與全站子集相同，
+ * 同名的 @font-face 會合併，子集沒有的字就由完整切片補上，其他頁面不受影響。
+ */
+import "@/assets/fonts/jf-openhuninn-2.1.ttf";
+// 工具樣式也在這裡（伺服端）匯入才會只掛在這一頁；寫在 client:only 的 React 元件裡會被掛到全站每一頁
+import "@/styles/japanese-analyzer.css";
+import JapaneseAnalyzerReact from "./japanese-analyzer/JapaneseAnalyzer.tsx";
+---
+
+<JapaneseAnalyzerReact client:only="react" />

@@ -6,7 +6,7 @@ import { defineConfig } from "astro/config";
 import { hyacinePlugin } from "@hyacine/plugin-astro";
 import { satteri } from "@astrojs/markdown-satteri";
 import sitemap from "@astrojs/sitemap";
-// react 只为 src/posts/tools/local_code_copy.mdx 的 client island 引入。
+// react 只为 src/posts/tools/local_code_copy.mdx 与 japanese_analyzer.mdx 的 client island 引入。
 // 依 AGENTS.md「文章专属组件」，这个 renderer 与 react 依赖只存在于 cloudflare。
 import react from "@astrojs/react";
 import esToolkitPlugin from "vite-plugin-es-toolkit";
@@ -177,8 +177,19 @@ export default defineConfig({
     // react 只为 LocalFolderCopyTool.tsx 引入（保留既有 React 实作，见 AGENTS.md
     // 「文章专属组件」），范围精确到这一个文件，而不是整个 components/mdx/**——
     // 否则同目录下其他工具（如 ImageEditorTool.tsx）想用 solid 也会被 react 抢走。
-    solid({ exclude: ["**/components/mdx/LocalFolderCopyTool.tsx"] }),
-    react({ include: ["**/components/mdx/LocalFolderCopyTool.tsx"] }),
+    // 日文解析器（src/posts/tools/japanese_analyzer.mdx）同为 React 实作，整个子目录交给 react。
+    solid({
+      exclude: [
+        "**/components/mdx/LocalFolderCopyTool.tsx",
+        "**/components/mdx/japanese-analyzer/**",
+      ],
+    }),
+    react({
+      include: [
+        "**/components/mdx/LocalFolderCopyTool.tsx",
+        "**/components/mdx/japanese-analyzer/**",
+      ],
+    }),
     sitemap({
       // 文章页输出 <lastmod>（frontmatter updated，缺席时回退 date）。
       // 复用上面的 POSTS_DIR：config 被 bundle 后 import.meta.url 会指错。

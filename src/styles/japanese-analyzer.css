@@ -1,0 +1,2016 @@
+/* 日文句子解析工具樣式。
+   全部作用域限定在 #ja-analyzer-root 底下、class 以 ja- 前綴，避免與文章正文互相污染。
+   顏色一律引用部落格全域 token（palette.css），因此自動跟隨亮/暗色主題。 */
+
+/* 外觀比照轉蛋計算機（gacha-calculator-tool.css）：細灰框、淡陰影、fieldset 分組、
+   小號外框按鈕滑過變粉紅、只有主要動作是實心主題色、選取態用粉紅淡底。
+   同一個部落格裡的工具看起來要像同一套，不另做一套 app 風格。 */
+#ja-analyzer-root {
+  --ja-radius: 0.875rem;
+  --ja-radius-sm: 0.625rem;
+  --ja-radius-xs: 0.5rem;
+  --ja-transition: 0.18s ease;
+
+  --ja-surface: var(--grey-1);
+  --ja-surface-2: var(--grey-2);
+  --ja-surface-3: var(--grey-3);
+  /* 分組面板（fieldset、歷史、助教）的底：比外框再淡一層 */
+  --ja-panel: color-mix(in srgb, var(--grey-1) 60%, transparent);
+  --ja-border: color-mix(in srgb, var(--grey-4) 22%, transparent);
+  --ja-border-strong: color-mix(in srgb, var(--grey-4) 45%, transparent);
+
+  --ja-ink: var(--text-color);
+  --ja-ink-strong: var(--grey-8);
+  --ja-muted: var(--text-color-muted);
+  --ja-subtle: var(--text-color-subtle);
+
+  --ja-accent: var(--primary-color);
+  /* 滑過、聚焦、選取一律用粉紅，與轉蛋計算機一致；實心主題色只留給主要動作 */
+  --ja-hover: var(--color-pink);
+  --ja-accent-soft: color-mix(in srgb, var(--color-pink) 8%, transparent);
+  --ja-accent-border: color-mix(in srgb, var(--color-pink) 40%, transparent);
+  --ja-focus-ring: 0 0 0 2px color-mix(in srgb, var(--color-pink) 25%, transparent);
+
+  --ja-jp:
+    "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, "Noto Sans JP", "Yu Gothic",
+    "Microsoft JhengHei", sans-serif;
+  /* 等寬字沿用部落格程式碼區塊的 Maple Mono CN（Layout.astro 注入的 --shokax-mono） */
+  --ja-mono: var(--shokax-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+
+  color: var(--ja-ink);
+  font-size: 0.9rem;
+  line-height: 1.6;
+  margin: 1.5rem 0;
+}
+
+#ja-analyzer-root *,
+#ja-analyzer-root *::before,
+#ja-analyzer-root *::after {
+  box-sizing: border-box;
+}
+
+#ja-analyzer-root h2,
+#ja-analyzer-root h3,
+#ja-analyzer-root p {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+#ja-analyzer-root button {
+  font-family: inherit;
+}
+
+.ja-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border: 1px solid var(--ja-border);
+  border-radius: var(--ja-radius);
+  background: color-mix(in srgb, var(--grey-1) 94%, transparent);
+  box-shadow: var(--shadow-card-soft);
+  padding: 1.25rem;
+  container-type: inline-size;
+}
+
+/* ───────── 展開／收合動畫（Collapse 元件） ───────── */
+
+/* grid-template-rows 0fr ↔ 1fr：不必量高度就能做高度過場。
+   放在有 gap 的 flex 欄裡時，收起狀態用負 margin 抵掉自己佔的那一格 gap，
+   各容器以 --ja-collapse-gap 告知自己的 gap 值。 */
+.ja-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-top: calc(var(--ja-collapse-gap, 0px) * -1);
+  transition:
+    grid-template-rows 0.24s ease,
+    opacity 0.2s ease,
+    margin-top 0.24s ease;
+}
+.ja-collapse--open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-top: 0;
+}
+.ja-collapse-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+/* 展開完成後放開裁切，陰影與聚焦光暈不會被切掉 */
+.ja-collapse--open > .ja-collapse-clip {
+  animation: jaUnclip 0s 0.24s forwards;
+}
+@keyframes jaUnclip {
+  to {
+    overflow: visible;
+  }
+}
+.ja-seg {
+  --ja-collapse-gap: 11px;
+}
+.ja-context {
+  --ja-collapse-gap: 8px;
+}
+.ja-result-info {
+  --ja-collapse-gap: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ja-collapse,
+  .ja-structure-chevron,
+  .ja-legend-toggle svg,
+  .ja-context-toggle svg {
+    transition: none;
+  }
+}
+
+/* ───────── Workspace（主區 + 可選的右側助教欄） ───────── */
+
+.ja-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ja-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+/* 助教的輸入列不能被長長的解析結果推到最底下：
+   窄版堆疊在結果下方時用 sticky bottom 貼在視窗底部，捲動結果時一直看得到；
+   寬版並排時用 sticky top 固定在導覽列下方，整個面板限高在視窗內、只有對話紀錄捲動。 */
+.ja-chat-col {
+  min-width: 0;
+  position: sticky;
+  bottom: 0.75rem;
+  z-index: 2;
+}
+.ja-chat-col .ja-chat {
+  /* 會疊在解析結果上，底色要實心 */
+  background: var(--grey-1);
+  box-shadow: var(--shadow-float-soft);
+}
+@container (min-width: 720px) {
+  .ja-workspace--split {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+  .ja-workspace--split .ja-main {
+    flex: 1 1 60%;
+  }
+  .ja-workspace--split .ja-chat-col {
+    flex: 0 0 340px;
+    max-width: 360px;
+    top: 4rem;
+    bottom: auto;
+  }
+  /* 還沒黏住時面板在頁面較下方，只扣導覽列高度的話輸入列會超出視窗底；再加一個固定上限 */
+  .ja-workspace--split .ja-chat {
+    max-height: min(calc(100dvh - 5rem), 34rem);
+    box-shadow: var(--shadow-card-soft);
+  }
+}
+
+.ja-header-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* ───────── Header ───────── */
+
+/* 精簡標題列：一行標題＋淡色副標，底下一條細線與內容分開。
+   文章本身已有大標題，這裡只負責讓人認得「這是一個工具」，不搶版面。 */
+.ja-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--ja-border);
+}
+.ja-brand {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+}
+/* 標題是 h2，文章的 `.md h2`（1.625rem）特異性比單一 class 高，要帶 root id 才蓋得過 */
+#ja-analyzer-root .ja-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--ja-ink-strong);
+  line-height: 1.4;
+}
+.ja-subtitle {
+  font-size: 0.75rem;
+  color: var(--ja-muted);
+}
+
+/* ───────── Buttons ───────── */
+
+.ja-btn,
+.ja-btn-primary,
+.ja-btn-ghost,
+.ja-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  /* 高度與轉蛋的 .gct-btn 相同（0.4rem 上下內距＋0.8rem 字的行高） */
+  height: 2.1rem;
+  padding: 0 0.9rem;
+  border-radius: var(--ja-radius-xs);
+  font-size: 0.8rem;
+  font-weight: 400;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    border-color var(--ja-transition),
+    background var(--ja-transition),
+    color var(--ja-transition);
+  border: 1px solid var(--ja-border);
+  background: var(--grey-1);
+  color: var(--ja-ink);
+}
+.ja-btn svg,
+.ja-btn-primary svg,
+.ja-btn-ghost svg,
+.ja-btn-danger svg {
+  width: 15px;
+  height: 15px;
+}
+.ja-btn:hover:not(:disabled),
+.ja-btn:focus-visible:not(:disabled),
+.ja-btn-ghost:hover:not(:disabled),
+.ja-btn-ghost:focus-visible:not(:disabled) {
+  border-color: var(--ja-hover);
+  background: var(--ja-accent-soft);
+  color: var(--ja-ink);
+  outline: none;
+}
+.ja-btn--active {
+  background: var(--ja-accent-soft);
+  border-color: var(--ja-accent-border);
+  color: var(--ja-ink-strong);
+}
+/* 主要動作（解析、儲存）：主題色實心，一個畫面只放一顆 */
+.ja-btn-primary {
+  background: var(--ja-accent);
+  border-color: var(--ja-accent);
+  color: var(--grey-0);
+}
+.ja-btn-primary:hover:not(:disabled),
+.ja-btn-primary:focus-visible:not(:disabled) {
+  background: color-mix(in srgb, var(--ja-accent) 85%, var(--text-color));
+  border-color: var(--ja-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ja-accent) 25%, transparent);
+  outline: none;
+}
+/* 「次要」按鈕在轉蛋裡也是外框按鈕，這裡沿用，只是字色淡一點 */
+.ja-btn-ghost {
+  color: var(--ja-muted);
+}
+.ja-btn-ghost--sm {
+  height: 1.75rem;
+  padding: 0 0.6rem;
+  font-size: 0.75rem;
+}
+.ja-btn-danger {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-red);
+}
+.ja-btn-danger:hover:not(:disabled),
+.ja-btn-danger:focus-visible:not(:disabled) {
+  background: var(--color-red-a1);
+  outline: none;
+}
+.ja-btn:disabled,
+.ja-btn-primary:disabled,
+.ja-btn-ghost:disabled,
+.ja-btn-danger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ja-btn-icon {
+  width: 2.1rem;
+  padding: 0;
+  flex-shrink: 0;
+}
+.ja-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  color: var(--ja-muted);
+  cursor: pointer;
+  padding: 0;
+  transition: all var(--ja-transition);
+}
+.ja-icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.ja-icon-btn:hover,
+.ja-icon-btn:focus-visible {
+  background: var(--ja-accent-soft);
+  color: var(--ja-ink-strong);
+  outline: none;
+}
+.ja-icon-btn--sm {
+  width: 24px;
+  height: 24px;
+}
+.ja-icon-btn--sm svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ───────── Input ───────── */
+
+.ja-input-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ja-textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 72px;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--ja-border-strong);
+  border-radius: var(--ja-radius-xs);
+  background: var(--grey-1);
+  color: var(--ja-ink-strong);
+  font-family: var(--ja-jp);
+  font-size: 16px;
+  line-height: 1.6;
+  outline: none;
+  transition:
+    border-color var(--ja-transition),
+    box-shadow var(--ja-transition);
+}
+.ja-textarea:focus {
+  border-color: var(--ja-hover);
+  box-shadow: var(--ja-focus-ring);
+}
+.ja-textarea::placeholder {
+  color: var(--ja-subtle);
+}
+/* 左邊是動作（解析／朗讀／圖片），右邊是解說程度；窄時程度換到下一行 */
+.ja-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ja-actions .ja-mode-field {
+  margin-left: auto;
+}
+
+/* ───────── 分組框（比照轉蛋的 .gct-panel：fieldset＋壓在框線上的 legend） ───────── */
+
+.ja-result {
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--ja-border);
+  border-radius: var(--ja-radius-sm);
+  background: var(--ja-panel);
+}
+.ja-legend-title {
+  padding: 0 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ja-muted);
+}
+
+/* ───────── 歷史紀錄彈窗 ───────── */
+
+/* 標題列與底部固定，只有清單捲動：彈窗本身不捲，紀錄再多也不會撐出視窗 */
+.ja-modal.ja-history {
+  display: flex;
+  flex-direction: column;
+  max-width: 520px;
+  max-height: min(640px, 85vh);
+  overflow: hidden;
+}
+#ja-analyzer-root .ja-history-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.ja-history-heading svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.ja-history-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 18px;
+}
+/* 工具掛在文章 .md 裡：文章的 `.md ul` 內距與 `.md ul > li::before` 圓點特異性更高，
+   要用 root id 才蓋得過 */
+#ja-analyzer-root .ja-history-list {
+  margin: 0;
+  padding: 0;
+}
+#ja-analyzer-root .ja-history-item::before {
+  content: none;
+}
+.ja-history-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ja-history-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  border: 1px solid var(--ja-border);
+  border-radius: var(--ja-radius-xs);
+  background: var(--ja-surface);
+  transition: border-color var(--ja-transition);
+}
+.ja-history-item:hover {
+  border-color: var(--ja-accent-border);
+}
+.ja-history-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ja-ink);
+}
+/* 長句最多兩行再截斷，回找時看得到更多內容 */
+.ja-history-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  max-width: 100%;
+  overflow: hidden;
+  line-height: 1.5;
+  font-family: var(--ja-jp);
+  font-size: 14px;
+  color: var(--ja-ink-strong);
+}
+.ja-history-meta {
+  font-size: 11.5px;
+  color: var(--ja-muted);
+}
+.ja-history-item .ja-icon-btn {
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+.ja-history-empty,
+.ja-history-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ja-muted);
+}
+.ja-history-note {
+  font-size: 11.5px;
+  color: var(--ja-subtle);
+}
+.ja-history-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ja-history-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ja-ink);
+  cursor: pointer;
+}
+.ja-history-switch input {
+  accent-color: var(--ja-accent);
+}
+
+/* ───────── Section label ───────── */
+
+.ja-section-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ja-muted);
+  text-transform: uppercase;
+}
+.ja-hint {
+  font-size: 0.75rem;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  /* 原本用 --ja-subtle，在一般螢幕上幾乎看不見；操作提示至少要 muted */
+  color: var(--ja-muted);
+}
+
+/* ───────── Translation ───────── */
+
+.ja-translation {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: var(--ja-radius-sm);
+  background: var(--ja-panel);
+  border: 1px solid var(--ja-border);
+}
+.ja-translation p {
+  font-size: 15px;
+  color: var(--ja-ink-strong);
+  line-height: 1.7;
+}
+
+/* ───────── Tokens ───────── */
+
+.ja-result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ja-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 7px;
+  align-items: flex-end;
+}
+.ja-token {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 52px;
+  padding: 7px 11px 8px;
+  border: 1px solid color-mix(in oklab, var(--tk-color, var(--ja-border)) 26%, transparent);
+  border-radius: 14px;
+  /* 詞性底色放進變數：暗色只覆寫這個值，選取態（--sel）自己設的 background 不受影響 */
+  --ja-tk-fill: color-mix(in oklab, var(--tk-color, var(--ja-muted)) 11%, var(--ja-surface-2));
+  background: var(--ja-tk-fill);
+  cursor: pointer;
+  transition: all var(--ja-transition);
+  font-family: var(--ja-jp);
+}
+.ja-token:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in oklab, var(--tk-color, var(--ja-border)) 42%, transparent);
+}
+.ja-token--sel {
+  background: var(--ja-surface);
+  border-color: color-mix(in oklab, var(--tk-color, var(--ja-accent)) 55%, transparent);
+  transform: translateY(-2px);
+  box-shadow:
+    0 10px 20px -12px color-mix(in oklab, var(--tk-color, var(--ja-accent)) 70%, transparent),
+    0 0 0 3px color-mix(in oklab, var(--tk-color, var(--ja-accent)) 14%, transparent);
+}
+
+/* 暗色的詞性色是低彩度的淺色（c≈0.05–0.12），照亮色那樣混 11% 進深灰底，
+   彩度只剩 0.01 上下，各詞性看起來都是灰的；提高比例也只是變亮、不會變有色。
+   改用相對色：固定一個深的明度、保留各詞性的色相並補一點彩度，色相才分得開。
+   alpha 明寫 1：暗色的 orange / pink token 本身帶 0.8 透明度，不寫會被沿用成半透明。
+   不支援相對色的瀏覽器維持上面的 color-mix。 */
+@supports (color: oklch(from red l c h)) {
+  :root[data-theme="dark"] .ja-token {
+    --ja-tk-fill: oklch(from var(--tk-color, var(--ja-muted)) 0.32 calc(c * 0.45 + 0.02) h / 1);
+  }
+}
+
+/* ───────── 行文模式（不畫卡片，詞性色只留底線） ───────── */
+
+.ja-tokens--flow {
+  gap: 12px 3px;
+}
+.ja-token-flow {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2px 4px 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  transition: background var(--ja-transition);
+  font-family: var(--ja-jp);
+}
+.ja-token-flow:hover {
+  background: color-mix(in oklab, var(--tk-color, var(--ja-muted)) 12%, transparent);
+}
+.ja-token-flow--sel {
+  background: color-mix(in oklab, var(--tk-color, var(--ja-accent)) 18%, transparent);
+}
+.ja-token-flow-reading {
+  font-size: 10.5px;
+  line-height: 1.3;
+  min-height: 14px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: color-mix(in oklab, var(--tk-color, var(--ja-muted)) 80%, var(--ja-ink));
+}
+.ja-token-flow-word {
+  font-size: 22px;
+  line-height: 1.45;
+  white-space: nowrap;
+  color: var(--ja-ink-strong);
+  border-bottom: 2.5px solid color-mix(in oklab, var(--tk-color, var(--ja-border)) 70%, transparent);
+  padding-bottom: 1px;
+}
+.ja-token-reading {
+  font-size: 11px;
+  line-height: 1.1;
+  color: var(--ja-muted);
+  min-height: 13px;
+  white-space: nowrap;
+}
+.ja-token-word {
+  font-size: 19px;
+  line-height: 1.25;
+  font-weight: 500;
+  color: var(--ja-ink-strong);
+  white-space: nowrap;
+}
+/* 羅馬音：詞塊與行文兩種版面共用，置於表層字下方、釋義上方 */
+.ja-token-romaji {
+  font-family: var(--ja-mono);
+  font-size: 10.5px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  color: var(--ja-muted);
+  white-space: nowrap;
+}
+/* 釋義最多兩行再截斷（單行幾乎每張都變「…」）；完整說明留給點擊後的詳解與 title 提示 */
+.ja-token-meaning {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--ja-muted);
+  max-width: 8.5em;
+  text-align: center;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.ja-token-punct {
+  align-self: flex-end;
+  font-size: 19px;
+  color: var(--ja-subtle);
+  padding: 0 1px 6px;
+  font-family: var(--ja-jp);
+}
+
+/* ───────── Word detail ───────── */
+
+.ja-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 1rem 1.1rem;
+  border-radius: var(--ja-radius-sm);
+  background: var(--grey-1);
+  /* 粉紅框呼應被點的那個詞（同轉蛋「目標列」的選取態） */
+  border: 1px solid var(--ja-accent-border);
+  box-shadow: var(--shadow-card-soft);
+  animation: jaSlide 180ms ease;
+}
+@keyframes jaSlide {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.ja-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ja-detail-word {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--ja-jp);
+  font-size: 29px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ja-ink-strong);
+}
+.ja-detail-word ruby rt {
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  color: var(--ja-muted);
+}
+.ja-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ja-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tk-color, var(--ja-muted));
+  background: color-mix(in oklab, var(--tk-color, var(--ja-muted)) 12%, transparent);
+  border: 1px solid color-mix(in oklab, var(--tk-color, var(--ja-muted)) 30%, transparent);
+}
+.ja-chip--mono {
+  font-family: var(--ja-mono);
+  color: var(--ja-muted);
+  background: var(--ja-surface-3);
+  border-color: var(--ja-border);
+}
+.ja-detail-meaning {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ja-ink-strong);
+}
+.ja-detail-explain {
+  font-size: 14px;
+  color: var(--ja-ink);
+  line-height: 1.75;
+}
+.ja-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ja-example {
+  padding: 10px 12px;
+  border-radius: var(--ja-radius-xs);
+  background: var(--ja-surface);
+  border: 1px solid var(--ja-border);
+}
+.ja-example-jp {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--ja-jp);
+  font-size: 15px;
+  color: var(--ja-ink-strong);
+}
+.ja-example-jp span {
+  flex: 1;
+}
+.ja-example-zh {
+  font-size: 13px;
+  color: var(--ja-muted);
+  margin-top: 3px;
+}
+.ja-detail-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ja-muted);
+}
+
+/* ───────── Chat ───────── */
+
+.ja-chat {
+  display: flex;
+  flex-direction: column;
+  animation: jaSlide 200ms ease;
+  border-radius: var(--ja-radius-sm);
+  border: 1px solid var(--ja-border);
+  background: var(--ja-panel);
+  overflow: hidden;
+}
+.ja-chat--closing {
+  animation: jaChatOut 180ms ease forwards;
+}
+@keyframes jaChatOut {
+  to {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.ja-chat-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ja-border);
+}
+.ja-chat-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ja-ink-strong);
+}
+.ja-chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  /* 窄版貼在視窗底部，不能佔掉大半個畫面 */
+  max-height: min(340px, 32dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ja-chat-empty {
+  text-align: center;
+  font-size: 13px;
+  color: var(--ja-subtle);
+  padding: 20px 10px;
+}
+.ja-msg {
+  display: flex;
+}
+.ja-msg--user {
+  justify-content: flex-end;
+}
+.ja-msg--assistant {
+  justify-content: flex-start;
+}
+.ja-msg-bubble {
+  max-width: 84%;
+  padding: 9px 13px;
+  border-radius: var(--ja-radius-sm);
+  font-size: 14px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ja-msg--user .ja-msg-bubble {
+  background: var(--ja-accent);
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+.ja-msg--assistant .ja-msg-bubble {
+  background: var(--ja-surface);
+  color: var(--ja-ink-strong);
+  border: 1px solid var(--ja-border);
+  border-bottom-left-radius: 4px;
+}
+.ja-chat-input {
+  flex-shrink: 0;
+  display: flex;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--ja-border);
+  background: var(--ja-surface);
+}
+.ja-textarea--chat {
+  min-height: 44px;
+  font-family: inherit;
+  font-size: 14px;
+  background: var(--grey-1);
+}
+
+/* ───────── Errors / spinner ───────── */
+
+.ja-inline-error {
+  padding: 12px 14px;
+  border-radius: var(--ja-radius-xs);
+  background: var(--cb-error-bg);
+  border: 1px solid var(--cb-error-border);
+  color: var(--color-red);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.ja-spinner {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--ja-border-strong);
+  border-top-color: var(--ja-accent);
+  border-radius: 50%;
+  animation: jaSpin 0.7s linear infinite;
+  vertical-align: -2px;
+}
+@keyframes jaSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ───────── Settings modal ───────── */
+
+.ja-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-fullscreen, 9999);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--grey-9-a5);
+  backdrop-filter: blur(3px);
+  animation: jaFade 180ms ease;
+}
+/* 關閉時反向播放；時長需與 useModal.ts 的 MODAL_EXIT_MS 一致 */
+.ja-modal-overlay--closing {
+  animation: jaFadeOut 180ms ease forwards;
+  pointer-events: none;
+}
+.ja-modal-overlay .ja-modal {
+  animation: jaPopIn 200ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+.ja-modal-overlay--closing .ja-modal {
+  animation: jaPopOut 180ms ease forwards;
+}
+@keyframes jaFadeOut {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes jaPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@keyframes jaPopOut {
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ja-modal-overlay,
+  .ja-modal-overlay .ja-modal,
+  .ja-modal-overlay--closing,
+  .ja-modal-overlay--closing .ja-modal {
+    animation-duration: 1ms;
+  }
+}
+@keyframes jaFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.ja-modal {
+  width: 100%;
+  max-width: 480px;
+  max-height: 88vh;
+  overflow-y: auto;
+  background: var(--ja-surface);
+  border: 1px solid var(--ja-border);
+  border-radius: var(--ja-radius);
+  box-shadow: var(--shadow-float-soft);
+}
+.ja-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--ja-border);
+}
+#ja-analyzer-root .ja-modal-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ja-ink-strong);
+}
+.ja-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+}
+.ja-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ja-field-2col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.ja-field-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ja-ink-strong);
+}
+.ja-field-hint {
+  font-size: 11.5px;
+  color: var(--ja-muted);
+  line-height: 1.5;
+}
+.ja-input {
+  width: 100%;
+  height: 2.25rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--ja-border-strong);
+  border-radius: var(--ja-radius-xs);
+  background: var(--grey-1);
+  color: var(--ja-ink-strong);
+  font-size: 0.85rem;
+  font-family: var(--ja-mono);
+  outline: none;
+  transition:
+    border-color var(--ja-transition),
+    box-shadow var(--ja-transition);
+}
+.ja-input:focus {
+  border-color: var(--ja-hover);
+  box-shadow: var(--ja-focus-ring);
+}
+.ja-key-row {
+  display: flex;
+  gap: 8px;
+}
+.ja-note {
+  display: flex;
+  gap: 9px;
+  padding: 12px;
+  border-radius: var(--ja-radius-xs);
+  background: var(--ja-accent-soft);
+  border: 1px solid var(--ja-accent-border);
+}
+.ja-note svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--ja-accent);
+}
+.ja-note p {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ja-ink);
+}
+.ja-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--ja-border);
+}
+.ja-modal-foot-right {
+  display: flex;
+  gap: 8px;
+}
+
+/* ───────── Toasts ───────── */
+
+.ja-toasts {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: var(--z-fullscreen, 9999);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.ja-toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 340px;
+  padding: 10px 14px;
+  border-radius: var(--ja-radius-xs);
+  background: var(--ja-surface);
+  border: 1px solid var(--ja-border);
+  box-shadow: var(--shadow-float-soft);
+  font-size: 13px;
+  color: var(--ja-ink-strong);
+  opacity: 0;
+  transform: translateY(10px);
+  transition: all 300ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.ja-toast--show {
+  opacity: 1;
+  transform: translateY(0);
+}
+.ja-toast svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.ja-toast--success svg {
+  color: var(--color-green);
+}
+.ja-toast--error svg,
+.ja-toast--warn svg {
+  color: var(--color-red);
+}
+.ja-toast--info svg {
+  color: var(--color-blue);
+}
+
+/* ───────── Context input ───────── */
+
+.ja-context {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ja-context-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ja-muted);
+  transition: color var(--ja-transition);
+}
+.ja-context-toggle:hover {
+  color: var(--ja-ink-strong);
+}
+.ja-context-toggle svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--ja-transition);
+}
+.ja-context-toggle--open svg {
+  transform: rotate(180deg);
+}
+.ja-textarea--ctx {
+  min-height: 52px;
+  font-family: inherit;
+  font-size: 14px;
+}
+
+/* ───────── Morphemes (word detail layer 2) ───────── */
+
+.ja-sub-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  /* 區塊小標原本用 --ja-subtle，白底上太淡；至少 muted */
+  color: var(--ja-muted);
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.ja-morphemes {
+  margin-top: 2px;
+}
+.ja-morpheme-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ja-morpheme {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: var(--ja-radius-xs);
+  background: var(--ja-surface);
+  border: 1px solid var(--ja-border);
+  font-family: var(--ja-jp);
+}
+.ja-morpheme-surface {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ja-ink-strong);
+}
+.ja-morpheme-reading {
+  font-size: 11px;
+  color: var(--ja-muted);
+}
+/* 語素說明是要讀的內容，不是裝飾：用正文色、字級與讀音拉開 */
+.ja-morpheme-role {
+  font-size: 12.5px;
+  color: var(--ja-ink);
+}
+
+/* ───────── Chat head actions ───────── */
+
+.ja-chat-head-acts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ───────── Settings: select / checkbox / sections ───────── */
+
+.ja-select {
+  font-family: inherit;
+  cursor: pointer;
+}
+.ja-checkline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--ja-ink);
+  cursor: pointer;
+  user-select: none;
+}
+.ja-checkline input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--ja-accent);
+  cursor: pointer;
+}
+.ja-input--num {
+  max-width: 8rem;
+}
+/* 不設 overflow: hidden：區塊內的欄位提示（.ja-tip-body）要能超出邊框 */
+.ja-section {
+  border: 1px solid var(--ja-border);
+  border-radius: var(--ja-radius-sm);
+  background: var(--ja-panel);
+}
+.ja-section-summary {
+  width: 100%;
+  padding: 11px 14px;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ja-ink-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ja-section-summary::after {
+  content: "＋";
+  color: var(--ja-muted);
+  font-weight: 400;
+}
+.ja-section.is-open .ja-section-summary::after {
+  content: "－";
+}
+.ja-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 14px 16px;
+}
+
+/* ───────── Settings: 自訂 prompt / 圖片模式 ───────── */
+
+.ja-field-label--row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 欄位旁的說明提示：滑過或鍵盤聚焦 ⓘ 時淡入，取代另外一大段說明文字 */
+.ja-tip {
+  position: relative;
+  display: inline-flex;
+}
+.ja-tip-btn {
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ja-muted);
+  cursor: help;
+}
+.ja-tip-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.ja-tip-btn:hover,
+.ja-tip-btn:focus-visible {
+  color: var(--ja-accent);
+  outline: none;
+}
+.ja-tip-body {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: -0.5rem;
+  z-index: 3;
+  width: min(19rem, 70vw);
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--ja-border);
+  border-radius: var(--ja-radius-xs);
+  background: var(--grey-1);
+  box-shadow: var(--shadow-float-soft);
+  color: var(--ja-ink);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.6;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-3px);
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease,
+    visibility 0.16s;
+  pointer-events: none;
+}
+.ja-tip:hover .ja-tip-body,
+.ja-tip:focus-within .ja-tip-body {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ja-tip-body {
+    transition: none;
+  }
+}
+.ja-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ja-accent-soft);
+  border: 1px solid var(--ja-accent-border);
+  color: var(--ja-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.ja-link-btn {
+  margin-left: auto;
+  padding: 2px 4px;
+  border: none;
+  background: none;
+  color: var(--ja-accent);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ja-link-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.ja-link-btn:disabled {
+  color: var(--ja-subtle);
+  cursor: not-allowed;
+}
+/* 覆蓋 .ja-input 的固定高度與水平內距（那是為單行 input 設的） */
+.ja-prompt-area {
+  height: auto;
+  min-height: 108px;
+  padding: 10px 12px;
+  resize: vertical;
+  font-family: var(--ja-mono);
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+.ja-radioline {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ja-ink);
+  cursor: pointer;
+}
+.ja-radioline input {
+  margin-top: 3px;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  accent-color: var(--ja-accent);
+  cursor: pointer;
+}
+.ja-radioline .ja-field-hint {
+  display: block;
+  margin-top: 2px;
+}
+
+/* ───────── Result head + POS legend ───────── */
+
+.ja-result-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+}
+/* 結果區左上：提示文字＋收合的圖例開關排一行；圖例展開時換到下一行佔滿 */
+.ja-result-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  flex: 1;
+}
+/* 外層不佔版面：開關按鈕與摺疊內容直接成為 .ja-result-info 的 flex 子項 */
+.ja-legend-wrap {
+  display: contents;
+}
+.ja-result-info > .ja-collapse {
+  flex-basis: 100%;
+}
+/* 歷史面板底部「保存設定」與圖例開關共用同一種小型摺疊樣式 */
+.ja-history-settings {
+  flex-shrink: 0;
+  padding: 10px 18px 12px;
+  border-top: 1px solid var(--ja-border);
+}
+.ja-history-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+}
+.ja-history-settings-toggle,
+.ja-legend-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 0.75rem;
+  color: var(--ja-muted);
+}
+.ja-history-settings-toggle:hover,
+.ja-history-settings-toggle:focus-visible,
+.ja-legend-toggle:hover,
+.ja-legend-toggle:focus-visible {
+  color: var(--ja-ink-strong);
+  outline: none;
+}
+.ja-history-settings-toggle svg,
+.ja-legend-toggle svg {
+  width: 12px;
+  height: 12px;
+  transition: transform var(--ja-transition);
+}
+.ja-history-settings.is-open .ja-history-settings-toggle svg,
+.ja-legend-wrap.is-open .ja-legend-toggle svg {
+  transform: rotate(180deg);
+}
+.ja-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.ja-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--ja-muted);
+}
+.ja-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+/* POS 文字標籤：卡片右上角的小圓標（設計稿樣式）。
+   絕對定位不影響卡片內部的假名／表層／釋義三行流排。 */
+.ja-token-pos {
+  position: absolute;
+  top: -7px;
+  right: -4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ja-surface);
+  border: 1px solid color-mix(in oklab, var(--tk-color, var(--ja-border)) 34%, transparent);
+  font-size: 9.5px;
+  line-height: 1.35;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--tk-color, var(--ja-muted));
+  pointer-events: none;
+}
+
+/* ───────── Toggle pills（顯示方式 / 解說程度） ───────── */
+
+.ja-view-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+/* 單選：相連的分段控制。外框共用一圈，選中的那格是實心淡粉底「滑塊」 */
+.ja-mode-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ja-mode-label {
+  font-size: 0.75rem;
+  color: var(--ja-muted);
+  white-space: nowrap;
+}
+.ja-seg-ctl {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--ja-border);
+  border-radius: var(--ja-radius-xs);
+  background: color-mix(in srgb, var(--grey-4) 10%, var(--grey-1));
+}
+.ja-seg-opt {
+  height: 1.6rem;
+  padding: 0 0.7rem;
+  border: none;
+  border-radius: calc(var(--ja-radius-xs) - 2px);
+  background: transparent;
+  color: var(--ja-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--ja-transition),
+    color var(--ja-transition),
+    box-shadow var(--ja-transition);
+}
+.ja-seg-opt:hover {
+  color: var(--ja-ink-strong);
+}
+.ja-seg-opt:focus-visible {
+  outline: none;
+  box-shadow: var(--ja-focus-ring);
+}
+.ja-seg-opt--on {
+  background: var(--grey-1);
+  color: var(--ja-accent);
+  font-weight: 600;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--grey-9) 14%, transparent);
+}
+.ja-seg-ctl--sm .ja-seg-opt {
+  height: 1.45rem;
+  padding: 0 0.6rem;
+}
+
+/* 複選：各自獨立的圓角標籤，開啟時前面多一個勾，一眼看得出能同時開好幾個 */
+.ja-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ja-chip-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 1.6rem;
+  padding: 0 0.7rem 0 0.55rem;
+  border: 1px solid var(--ja-border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ja-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color var(--ja-transition),
+    background var(--ja-transition),
+    color var(--ja-transition);
+}
+.ja-chip-toggle:hover,
+.ja-chip-toggle:focus-visible {
+  border-color: var(--ja-hover);
+  color: var(--ja-ink);
+  outline: none;
+}
+.ja-chip-check {
+  display: inline-flex;
+  width: 0;
+  overflow: hidden;
+  transition: width var(--ja-transition);
+}
+.ja-chip-check svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+.ja-chip-toggle--on {
+  border-color: var(--ja-accent-border);
+  background: var(--ja-accent-soft);
+  color: var(--ja-ink-strong);
+}
+.ja-chip-toggle--on .ja-chip-check {
+  width: 12px;
+  color: var(--ja-accent);
+}
+.ja-context-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+/* ───────── Segments（逐段區塊，保留換行／段落） ───────── */
+
+.ja-segments {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ja-seg {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 0.75rem;
+  /* 句子卡片比照轉蛋的 .gct-stat：細框、小圓角、比分組框實一點的底 */
+  border-radius: var(--ja-radius-sm);
+  background: var(--grey-1);
+  border: 1px solid var(--ja-border);
+}
+.ja-seg--para {
+  margin-top: 10px;
+}
+.ja-seg-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+/* 句子朗讀：帶文字標籤的小外框按鈕，明示讀的是日文原句 */
+.ja-speak-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 1.6rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--ja-border);
+  border-radius: 999px;
+  background: var(--grey-1);
+  color: var(--ja-muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color var(--ja-transition),
+    color var(--ja-transition);
+}
+.ja-speak-btn svg {
+  width: 13px;
+  height: 13px;
+}
+.ja-speak-btn:hover,
+.ja-speak-btn:focus-visible {
+  border-color: var(--ja-hover);
+  color: var(--ja-ink-strong);
+  outline: none;
+}
+.ja-seg-translation {
+  flex: 1;
+  min-width: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--ja-ink-strong);
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+.ja-seg-loading {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ja-muted);
+}
+.ja-seg-raw {
+  font-family: var(--ja-jp);
+  font-size: 14px;
+  color: var(--ja-subtle);
+}
+
+/* ───────── Structure（句構層：括號 / 句型 / 異常提示） ───────── */
+
+.ja-sub-label svg {
+  width: 13px;
+  height: 13px;
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+/* 可展開的句構區：預設收合，只留一行摘要（標題、各有幾項、需留意的數量） */
+.ja-structure {
+  margin-top: 2px;
+  border-top: 1px solid var(--ja-border);
+}
+.ja-structure-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  width: 100%;
+  padding: 8px 2px 0;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: var(--ja-muted);
+}
+.ja-structure-summary > svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.ja-structure-summary:hover,
+.ja-structure-summary:focus-visible {
+  color: var(--ja-ink-strong);
+  outline: none;
+}
+.ja-structure-title {
+  font-weight: 600;
+  color: var(--ja-ink);
+}
+.ja-structure-count {
+  font-size: 0.75rem;
+}
+.ja-structure-warn {
+  padding: 0 0.4rem;
+  border-radius: 0.3rem;
+  background: color-mix(in srgb, var(--color-orange) 14%, transparent);
+  color: var(--color-orange);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.ja-structure-chevron {
+  display: inline-flex;
+  margin-left: auto;
+  transition: transform var(--ja-transition);
+}
+.ja-structure-chevron svg {
+  width: 14px;
+  height: 14px;
+}
+.ja-structure.is-open .ja-structure-chevron {
+  transform: rotate(180deg);
+}
+.ja-structure-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 12px;
+}
+.ja-structure-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* h4 會吃到文章的 `.md h4` 字級，帶 root id 蓋過 */
+#ja-analyzer-root .ja-structure-heading {
+  margin: 0;
+  padding: 0;
+  border: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ja-muted);
+}
+.ja-brackets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* 兩行卡：上行子句→對象、下行角色，左緣一律對齊，不隨子句長短參差。
+   巢狀子句依深度縮排，並把左線換成較淡的顏色，看得出「包在上一張裡面」 */
+.ja-bracket {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: calc(var(--depth, 0) * 1.1rem);
+  padding: 6px 10px;
+  border-radius: var(--ja-radius-xs);
+  background: var(--ja-surface);
+  border: 1px solid var(--ja-border);
+  border-left: 3px solid var(--color-blue);
+}
+.ja-bracket--nested {
+  position: relative;
+  border-left-color: color-mix(in srgb, var(--color-blue) 45%, transparent);
+}
+/* 連到父卡的小折線 */
+.ja-bracket--nested::before {
+  content: "";
+  position: absolute;
+  left: -0.8rem;
+  top: -4px;
+  width: 0.55rem;
+  height: calc(50% + 4px);
+  border-left: 1px solid var(--ja-border-strong);
+  border-bottom: 1px solid var(--ja-border-strong);
+  border-bottom-left-radius: 4px;
+}
+.ja-bracket-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+}
+.ja-bracket-text {
+  font-family: var(--ja-jp);
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ja-ink-strong);
+}
+.ja-bracket-text::before {
+  content: "〔";
+  color: var(--color-purple);
+  font-weight: 400;
+}
+.ja-bracket-text::after {
+  content: "〕";
+  color: var(--color-purple);
+  font-weight: 400;
+}
+.ja-bracket-role {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ja-muted);
+}
+.ja-bracket-arrow {
+  color: var(--ja-subtle);
+}
+.ja-bracket-modifies {
+  font-family: var(--ja-jp);
+  font-weight: 600;
+  color: var(--color-blue);
+}
+.ja-grammar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* 句型名一行、說明在下面滿版：左緣對齊，不隨句型名長短漂移 */
+.ja-grammar-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: var(--ja-radius-sm);
+  background: var(--ja-accent-soft);
+  border: 1px solid var(--ja-accent-border);
+}
+.ja-grammar-form {
+  font-family: var(--ja-jp);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ja-ink-strong);
+  overflow-wrap: anywhere;
+}
+.ja-grammar-meaning {
+  font-size: 13px;
+  color: var(--ja-ink);
+  line-height: 1.6;
+}
+.ja-grammar-note {
+  display: block;
+  font-size: 11.5px;
+  /* 淡粉底上 muted 偏淡，用正文色 */
+  color: var(--ja-ink);
+  margin-top: 2px;
+}
+.ja-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ja-note-item {
+  display: flex;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: var(--ja-radius-xs);
+  background: color-mix(in oklab, var(--color-orange) 10%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-orange) 30%, transparent);
+}
+.ja-note-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--color-orange);
+}
+.ja-note-icon svg {
+  width: 15px;
+  height: 15px;
+}
+.ja-note-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ja-note-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+.ja-note-kind {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-orange);
+}
+.ja-note-span {
+  font-family: var(--ja-jp);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ja-ink-strong);
+}
+.ja-note-msg {
+  font-size: 12.5px;
+  color: var(--ja-ink);
+  line-height: 1.6;
+}
+.ja-note-suggest {
+  font-size: 12px;
+  color: var(--ja-muted);
+}
+/* 省略／隱含是語境補充、不是錯誤：改用中性的藍色資訊樣式，橘色只留給錯字與不自然 */
+.ja-note-item--info {
+  background: color-mix(in oklab, var(--color-blue) 8%, transparent);
+  border-color: color-mix(in oklab, var(--color-blue) 26%, transparent);
+}
+.ja-note-item--info .ja-note-icon,
+.ja-note-item--info .ja-note-kind {
+  color: var(--color-blue);
+}
+
+/* ───────── Derivation chain (word detail) ───────── */
+
+.ja-derivation {
+  margin-top: 2px;
+}
+.ja-derivation-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ja-derivation-step {
+  display: inline-flex;
+  padding: 4px 9px;
+  border-radius: var(--ja-radius-xs);
+  background: var(--ja-surface);
+  border: 1px solid var(--ja-border);
+  font-family: var(--ja-jp);
+  font-size: 13px;
+  color: var(--ja-ink-strong);
+}
+.ja-derivation-arrow {
+  color: var(--ja-subtle);
+  font-size: 13px;
+}
+
+/* ───────── Responsive ───────── */
+
+@media (max-width: 640px) {
+  .ja-shell {
+    padding: 14px;
+  }
+  .ja-field-2col {
+    grid-template-columns: 1fr;
+  }
+  .ja-token-word {
+    font-size: 17px;
+  }
+  .ja-token-flow-word {
+    font-size: 19px;
+  }
+  .ja-detail-word {
+    font-size: 24px;
+  }
+  .ja-bracket-text {
+    min-width: 0;
+  }
+}
+
+@container (min-width: 720px) {
+  .ja-workspace--split .ja-chat-log {
+    max-height: none;
+    flex: 1 1 auto;
+    min-height: 140px;
+  }
+}
