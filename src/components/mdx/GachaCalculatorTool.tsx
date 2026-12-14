@@ -10,6 +10,7 @@ import {
   trialsForConfidence,
 } from "@/toolkit/gacha/binomial";
 import type { DistributionBar } from "@/toolkit/gacha/binomial";
+import { splitDistributionTail } from "@/toolkit/gacha/distributionTail";
 import { calculateExpectation } from "@/toolkit/gacha/expectation";
 import {
   formatCount,
@@ -19,6 +20,7 @@ import {
   formatRatio,
 } from "@/toolkit/gacha/format";
 import { PRIZE_JSON_PROMPT, parsePrizeImport, serializePrizes } from "@/toolkit/gacha/prizeJson";
+import { percentTotals } from "@/toolkit/gacha/probabilitySum";
 import {
   DEFAULT_STATE,
   MAX_AMOUNT,
@@ -88,6 +90,9 @@ interface GuardedNumberInput {
   onFocus: () => void;
   onInput: () => void;
   onBlur: () => void;
+  onBeforeInput: (event: InputEvent) => void;
+  /** 打进来的值低于下限（例如负数）时为 true，失焦后复原。 */
+  belowMin: () => boolean;
 }
 
 interface GuardedNumberOptions {
@@ -96,6 +101,10 @@ interface GuardedNumberOptions {
   max: number;
   integer?: boolean;
   onCommit: (value: number) => void;
+  /** 使用者打了低于下限的值（夹紧之前）时通知一次，让呼叫端给提示。 */
+  onBelowMin?: (typed: number) => void;
+  /** 失焦、栏位已同步成正规化后的值之后呼叫。 */
+  onBlurred?: () => void;
 }
 
 /**
@@ -116,6 +125,7 @@ interface GuardedNumberOptions {
 function createGuardedNumberInput(options: GuardedNumberOptions): GuardedNumberInput {
   const [draft, setDraft] = createSignal(String(options.value()));
   const [focused, setFocused] = createSignal(false);
+  const [belowMin, setBelowMin] = createSignal(false);
   let input: HTMLInputElement | undefined;
 
   // 外部改动（载入存档、按重设、汇入、trials 变小把 successes 压下来）要反映到栏位上，
@@ -146,13 +156,35 @@ function createGuardedNumberInput(options: GuardedNumberOptions): GuardedNumberI
       setDraft(input.value);
       const parsed = Number.parseFloat(input.value);
       if (!Number.isFinite(parsed)) return;
+      const tooLow = parsed < options.min;
+      // 只在「刚变成过低」那一下通知，不然每打一个字就重复提示一次。
+      if (tooLow && !belowMin()) options.onBelowMin?.(parsed);
+      setBelowMin(tooLow);
       const clamped = Math.min(options.max, Math.max(options.min, parsed));
       options.onCommit(options.integer === true ? Math.round(clamped) : clamped);
     },
     onBlur: () => {
       setFocused(false);
+      setBelowMin(false);
       setDraft(String(options.value()));
+      options.onBlurred?.();
     },
+    onBeforeInput: (event) => {
+      // 下限 ≥ 0 的栏位直接拒收负号：type=number 本身不会拦，打进去的「-5」会一直
+      // 留在栏位上，而计算早已改用 0，两边对不上。用 beforeinput 而不是 keydown：
+      // 贴上、输入法、自动填入都会经过这里。漏网的负值（例如拖放）仍由 onInput 夹紧。
+      if (options.min < 0) return;
+      const text = (event.data ?? event.dataTransfer?.getData("text") ?? "").trim();
+      if (!text.startsWith("-")) return;
+      // 指数记号（1e-5）的负号不是正负号：打到「1e」时栏位是 badInput，这时放行。
+      // type=number 读不到游标位置，只能靠这个状态分辨；贴上的「1e-5」不以负号开头，本来就会过。
+      if (text === "-" && input?.validity.badInput) return;
+      event.preventDefault();
+      if (!belowMin()) options.onBelowMin?.(Number.NaN);
+      // 栏位里的值没变，但提示要亮起来，直到下一次正常输入或失焦
+      setBelowMin(true);
+    },
+    belowMin,
   };
 }
 
@@ -168,6 +200,12 @@ interface NumberFieldProps {
   hint?: string;
   onCommit: (value: number) => void;
 }
+
+/**
+ * 手机键盘的种类。`decimal` 的数字键盘（iOS、部分 Android）没有负号键，
+ * 允许负数的栏位改成不指定，让系统给带标点的数字键盘。
+ */
+const inputModeFor = (min: number) => (min < 0 ? undefined : "decimal");
 
 function NumberField(props: NumberFieldProps) {
   const guarded = createGuardedNumberInput({
@@ -192,13 +230,14 @@ function NumberField(props: NumberFieldProps) {
           ref={guarded.ref}
           id={props.id}
           type="number"
-          inputmode="decimal"
+          inputmode={inputModeFor(props.min)}
           min={props.min}
           max={props.max}
           step={props.step}
           onFocus={guarded.onFocus}
           onInput={guarded.onInput}
           onBlur={guarded.onBlur}
+          onBeforeInput={guarded.onBeforeInput}
         />
         <Show when={props.suffix}>
           <span class="gct-field-suffix">{props.suffix}</span>
@@ -220,6 +259,8 @@ interface CompactNumberInputProps {
   step: number;
   suffix?: string;
   onCommit: (value: number) => void;
+  onBelowMin?: (typed: number) => void;
+  onBlurred?: () => void;
 }
 
 /** 奖品表里的数字栏位：没有独立的 label 元素，靠 aria-label 与栏位内后缀辨识。 */
@@ -233,6 +274,8 @@ function CompactNumberInput(props: CompactNumberInputProps) {
       return props.max;
     },
     onCommit: (value) => props.onCommit(value),
+    onBelowMin: (typed) => props.onBelowMin?.(typed),
+    onBlurred: () => props.onBlurred?.(),
   });
 
   return (
@@ -240,14 +283,16 @@ function CompactNumberInput(props: CompactNumberInputProps) {
       <input
         ref={guarded.ref}
         type="number"
-        inputmode="decimal"
+        inputmode={inputModeFor(props.min)}
         aria-label={props.label}
+        aria-invalid={guarded.belowMin() ? "true" : undefined}
         min={props.min}
         max={props.max}
         step={props.step}
         onFocus={guarded.onFocus}
         onInput={guarded.onInput}
         onBlur={guarded.onBlur}
+        onBeforeInput={guarded.onBeforeInput}
       />
       <Show when={props.suffix}>
         <span class="gct-prize-suffix">{props.suffix}</span>
@@ -382,6 +427,22 @@ export default function GachaCalculatorTool() {
     return { rows, peak };
   });
 
+  /**
+   * 极低机率的尾端列预设收起来：长条几乎是空的，却会把下面的模拟转蛋推得很远。
+   * 展开与否只是这一次浏览的检视偏好，不进 GachaState，存档格式不必升版。
+   */
+  const [showTail, setShowTail] = createSignal(false);
+  const tail = createMemo(() =>
+    splitDistributionTail(distribution().rows, undefined, targetSuccesses()),
+  );
+  const shownRows = createMemo(() => (showTail() ? distribution().rows : tail().visible));
+
+  /**
+   * 机率总和与剩余：整数化加总，使用者填的 0.6 + 5.1 + 94.3 就是 100%，
+   * 不会因为浮点误差显示成「> 99.9999%」或误报超过 100%。
+   */
+  const totals = createMemo(() => percentTotals(state.prizes.map((p) => p.probabilityPercent)));
+
   /** 勾选中的栏位。表头与每一列都从这里取，两边的栏位数才不会对不上。 */
   const visibleColumns = createMemo(() =>
     DIST_COLUMNS.filter((column) => state.distColumns[column.key]),
@@ -415,7 +476,8 @@ export default function GachaCalculatorTool() {
 
   /** 钱的部分全是 0 时把期望值整块收起来：只想看机率的人不该被一排 0 元干扰。 */
   const hasMoney = createMemo(
-    () => state.costPerTrial > 0 || state.prizes.some((prize) => prize.value > 0),
+    // 用 !== 0 而不是 > 0：成本与价值都可以是负数，负的也是「有填钱」
+    () => state.costPerTrial !== 0 || state.prizes.some((prize) => prize.value !== 0),
   );
 
   // 句子中间那个信心水准栏位也要同一套保护：99.9 的小数点同样会被 type=number 吃掉。
@@ -430,8 +492,20 @@ export default function GachaCalculatorTool() {
 
   const [importText, setImportText] = createSignal("");
   /** 汇入结果：成功与警告显示在奖品表下方，错误留在弹窗里让人当场改。 */
-  const [notice, setNotice] = createSignal<{ tone: "ok" | "warn"; text: string } | null>(null);
+  /**
+   * `field` 标出这则提示来自哪个栏位的负数拒收：那种提示只在使用者还在那一格时有意义，
+   * 失焦后栏位已经显示 0，提示就该退场，不能一直挂到下次汇入。
+   */
+  const [notice, setNotice] = createSignal<{
+    tone: "ok" | "warn" | "error";
+    text: string;
+    field?: string;
+  } | null>(null);
   const [importError, setImportError] = createSignal("");
+
+  const warnNegative = (field: string, text: string) => setNotice({ tone: "error", text, field });
+  const clearNegative = (field: string) =>
+    setNotice((current) => (current?.field === field ? null : current));
   const [copied, setCopied] = createSignal<"prompt" | "json" | null>(null);
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   let prizeRows: HTMLDivElement | undefined;
@@ -595,13 +669,21 @@ export default function GachaCalculatorTool() {
                     max={100}
                     step={0.1}
                     onCommit={(value) => setState("prizes", index(), "probabilityPercent", value)}
+                    onBelowMin={() =>
+                      warnNegative(
+                        `prob-${index()}`,
+                        `「${prize.name}」的機率不能是負數，已改以 0 計算。`,
+                      )
+                    }
+                    onBlurred={() => clearNegative(`prob-${index()}`)}
                   />
 
                   <CompactNumberInput
                     area="value"
                     label={`「${prize.name}」的價值`}
                     value={prize.value}
-                    min={0}
+                    // 价值可以是负数：抽到反而要倒贴的东西（占格子、要花钱处理）
+                    min={-MAX_AMOUNT}
                     max={MAX_AMOUNT}
                     step={1}
                     onCommit={(value) => setState("prizes", index(), "value", value)}
@@ -648,7 +730,7 @@ export default function GachaCalculatorTool() {
           </div>
 
           <Show
-            when={economics().totalProbability <= 1}
+            when={!totals().overflow}
             fallback={
               <span class="gct-warn">
                 機率總和已超過 100%——同一抽不可能同時中兩列，請檢查獎品表。
@@ -656,9 +738,9 @@ export default function GachaCalculatorTool() {
             }
           >
             <span class="gct-prize-total">
-              機率總和 {formatProbability(economics().totalProbability)}
+              機率總和 {formatProbability(totals().totalPercent / 100)}
               <span class="gct-dim">
-                ，什麼都沒中 {formatProbability(economics().residualProbability)}
+                ，什麼都沒中 {formatProbability(totals().residualPercent / 100)}
               </span>
             </span>
           </Show>
@@ -707,7 +789,7 @@ export default function GachaCalculatorTool() {
             id="gct-cost"
             label="單抽成本"
             value={state.costPerTrial}
-            min={0}
+            min={-MAX_AMOUNT}
             max={MAX_AMOUNT}
             step={1}
             hint="留 0 就只看機率"
@@ -761,7 +843,7 @@ export default function GachaCalculatorTool() {
               {(trials) => (
                 <span class="gct-answer">
                   需要 <strong>{formatCount(trials())}</strong> 抽
-                  <Show when={state.costPerTrial > 0}>
+                  <Show when={state.costPerTrial !== 0}>
                     <span class="gct-answer-extra">
                       ，折合 {formatMoney(trials() * state.costPerTrial)}
                     </span>
@@ -804,8 +886,8 @@ export default function GachaCalculatorTool() {
             <For each={visibleColumns()}>{(column) => <span>{column.label}</span>}</For>
           </div>
 
-          <ul class="gct-dist-rows">
-            <For each={distribution().rows}>
+          <ul class="gct-dist-rows" id="gct-dist-rows">
+            <For each={shownRows()}>
               {(row) => (
                 <li
                   class="gct-dist-row"
@@ -843,6 +925,20 @@ export default function GachaCalculatorTool() {
               )}
             </For>
           </ul>
+
+          <Show when={tail().hidden > 0}>
+            <button
+              type="button"
+              class="gct-dist-more"
+              aria-controls="gct-dist-rows"
+              aria-expanded={showTail()}
+              onClick={() => setShowTail((open) => !open)}
+            >
+              {showTail()
+                ? `收合極低機率（${tail().hidden} 列）`
+                : `展開剩餘極低機率（${tail().hidden} 列）`}
+            </button>
+          </Show>
         </div>
       </div>
 

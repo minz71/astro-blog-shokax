@@ -66,7 +66,8 @@ import {
 } from "./prompts";
 import { speak, warmUpVoices } from "./tts";
 import { useToasts, Toasts } from "./Toasts";
-import { SettingsModal } from "./SettingsModal";
+import { SettingsModal, type SettingsTab } from "./SettingsModal";
+import { credsReady, resolveOcrCreds } from "./providers";
 import { ChatPanel } from "./ChatPanel";
 import { SegmentBlock } from "./SegmentBlock";
 import { PosLegend } from "./PosLegend";
@@ -113,6 +114,8 @@ const JapaneseAnalyzer: FC = () => {
     ...loadSettings(),
   }));
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** 設定開啟時要停在哪一頁（缺什麼就直接帶到那一頁） */
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined);
   const [viewPrefs, setViewPrefs] = useState<ViewPrefs>(defaultViewPrefs);
 
   const [input, setInput] = useState("");
@@ -277,28 +280,18 @@ const JapaneseAnalyzer: FC = () => {
   const promptKey = (target: "parse" | "detail") =>
     `${config.promptMode}|${config.customPrompts[target]}`;
 
-  const llmReady = (): boolean =>
-    !!(config.llm.baseUrl.trim() && config.llm.apiKey.trim() && config.llm.model.trim());
+  const openSettings = (tab?: SettingsTab) => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  };
 
   const ensureLlm = (): boolean => {
-    if (!llmReady()) {
+    if (!credsReady(config.llm)) {
       toast("請先在「設定」填入文字模型的端點、金鑰與模型", "warn");
-      setSettingsOpen(true);
+      openSettings("api");
       return false;
     }
     return true;
-  };
-
-  // OCR：有填 OCR 端點就用它的 baseUrl+key，否則沿用文字設定；模型優先用 OCR 的
-  const ocrCreds = (): ProviderCreds => {
-    const l = config.llm;
-    const o = config.ocr;
-    const useOcrEndpoint = !!o.baseUrl.trim();
-    return {
-      baseUrl: useOcrEndpoint ? o.baseUrl : l.baseUrl,
-      apiKey: useOcrEndpoint ? o.apiKey : l.apiKey,
-      model: o.model.trim() || l.model,
-    };
   };
 
   /* ───────── 設定 ───────── */
@@ -539,10 +532,10 @@ const JapaneseAnalyzer: FC = () => {
 
   /** 取得可用的視覺憑證；缺欄位就提示並開啟設定 */
   const ensureVision = (): ProviderCreds | null => {
-    const creds = ocrCreds();
-    if (!(creds.baseUrl.trim() && creds.apiKey.trim() && creds.model.trim())) {
+    const creds = resolveOcrCreds(config.llm, config.ocr);
+    if (!credsReady(creds)) {
       toast("請先在「設定」填入 OCR（或文字）的端點、金鑰與視覺模型", "warn");
-      setSettingsOpen(true);
+      openSettings("media");
       return null;
     }
     return creds;
@@ -686,7 +679,7 @@ const JapaneseAnalyzer: FC = () => {
             >
               <IconChat /> 助教
             </button>
-            <button className="ja-btn-ghost" type="button" onClick={() => setSettingsOpen(true)}>
+            <button className="ja-btn-ghost" type="button" onClick={() => openSettings()}>
               <IconSettings /> 設定
             </button>
           </div>
@@ -767,7 +760,7 @@ const JapaneseAnalyzer: FC = () => {
                     三選一用相連的分段控制＋前綴標籤，和下方可複選的顯示標籤在外觀上分開 */}
                 <div className="ja-mode-field">
                   <span className="ja-mode-label" id={modeLabelId}>
-                    解析深度
+                    解說程度
                   </span>
                   <div className="ja-seg-ctl" role="radiogroup" aria-labelledby={modeLabelId}>
                     {PROMPT_MODE_OPTIONS.map((o) => (
@@ -898,6 +891,7 @@ const JapaneseAnalyzer: FC = () => {
       {settingsPresence.mounted ? (
         <SettingsModal
           config={config}
+          initialTab={settingsTab}
           onSave={onSaveSettings}
           onClearKeys={onClearKeys}
           closing={settingsPresence.closing}

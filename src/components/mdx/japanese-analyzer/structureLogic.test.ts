@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { fullwidthWave, nestBrackets } from "./structureLogic";
+import {
+  bracketSpans,
+  bracketTree,
+  findTokenSpan,
+  fullwidthWave,
+  nestBrackets,
+} from "./structureLogic";
 
 const b = (text: string) => ({ text, role: "r" });
 
@@ -50,5 +56,67 @@ describe("fullwidthWave", () => {
     expect(fullwidthWave("~が如く")).toBe("〜が如く");
     expect(fullwidthWave("～のだ")).toBe("〜のだ");
     expect(fullwidthWave("〜ずに")).toBe("〜ずに");
+  });
+});
+
+describe("findTokenSpan", () => {
+  const words = ["君", "が", "僕", "に", "見せてくれた", "\n", "世界", "は", "綺麗", "だった"];
+
+  it("找出片段涵蓋的詞，忽略換行與空白差異", () => {
+    expect(findTokenSpan(words, "君が僕に見せてくれた")).toEqual({ start: 0, end: 5 });
+    expect(findTokenSpan(words, "見せてくれた 世界")).toEqual({ start: 4, end: 7 });
+  });
+
+  it("片段只蓋到詞的一部分時，整個詞都算進去", () => {
+    expect(findTokenSpan(words, "せてくれた世")).toEqual({ start: 4, end: 7 });
+  });
+
+  it("從指定的詞之後開始找", () => {
+    const repeated = ["花", "が", "咲く", "花"];
+    expect(findTokenSpan(repeated, "花", 1)).toEqual({ start: 3, end: 4 });
+  });
+
+  it("找不到或片段為空回 null", () => {
+    expect(findTokenSpan(words, "存在しない")).toBeNull();
+    expect(findTokenSpan(words, "  ")).toBeNull();
+    expect(findTokenSpan(words, "君", 99)).toBeNull();
+  });
+});
+
+describe("bracketSpans", () => {
+  const words = ["世界", "を", "見せた", "君", "の", "世界"];
+
+  it("修飾對象優先找子句之後的那一個", () => {
+    expect(bracketSpans(words, { text: "世界を見せた", modifies: "君" })).toEqual({
+      span: { start: 0, end: 3 },
+      target: { start: 3, end: 4 },
+    });
+    expect(bracketSpans(words, { text: "君の", modifies: "世界" }).target).toEqual({
+      start: 5,
+      end: 6,
+    });
+  });
+
+  it("子句之後找不到時退回整句搜尋；沒有修飾對象則 target 為 null", () => {
+    expect(bracketSpans(words, { text: "君の世界", modifies: "世界" }).target).toEqual({
+      start: 0,
+      end: 1,
+    });
+    expect(bracketSpans(words, { text: "君の" }).target).toBeNull();
+  });
+});
+
+const shape = (nodes: ReturnType<typeof bracketTree>): unknown =>
+  nodes.map((n) => [n.bracket.text, shape(n.children)]);
+
+describe("bracketTree", () => {
+  it("依深度序列還原成樹", () => {
+    const tree = bracketTree(
+      nestBrackets([b("見せてくれた"), b("君が見せてくれた世界"), b("君が見せてくれた"), b("別")]),
+    );
+    expect(shape(tree)).toEqual([
+      ["君が見せてくれた世界", [["君が見せてくれた", [["見せてくれた", []]]]]],
+      ["別", []],
+    ]);
   });
 });

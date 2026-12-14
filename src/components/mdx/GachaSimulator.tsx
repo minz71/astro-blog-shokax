@@ -2,6 +2,7 @@ import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from
 import { createStore, produce } from "solid-js/store";
 
 import { formatCount, formatProbability } from "@/toolkit/gacha/format";
+import { exceedsHundredPercent, sumExact } from "@/toolkit/gacha/probabilitySum";
 import {
   MAX_PULLS_PER_DRAW,
   MISS,
@@ -314,6 +315,12 @@ export default function GachaSimulator(props: GachaSimulatorProps) {
   let deck: HTMLButtonElement | undefined;
   /** 点牌堆一次抽几张。预设 1：点一下翻一张，最直觉。 */
   const [deckCount, setDeckCount] = createSignal(1);
+  /**
+   * 跳过动画：开着时每一抽都直接停在结果上（同减少动态那条路）。
+   * 做成常驻开关而不是演出中才能按的按钮：后者平常是停用的灰色，看起来像坏掉，
+   * 而且想一直跳过的人每抽都得追着按一次。只是检视偏好，不进存档。
+   */
+  const [skipAnimation, setSkipAnimation] = createSignal(false);
   let dim: HTMLDivElement | undefined;
   let fx: HTMLDivElement | undefined;
   const lifts: HTMLElement[] = [];
@@ -574,7 +581,7 @@ export default function GachaSimulator(props: GachaSimulatorProps) {
     // 发牌动画可以在第一次绘制前就把牌拉回牌堆，不会先闪一下终点位置。
     setSim({ phase: "drawing", cards });
 
-    if (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    if (skipAnimation() || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       finish(false);
       return;
     }
@@ -586,8 +593,9 @@ export default function GachaSimulator(props: GachaSimulatorProps) {
   const rates = createMemo(() => effectiveRates(props.prizes));
   /** 每一列翻开时的演出层级：最稀有的一组星星、次稀有的一组爱心，其余素面。 */
   const tiers = createMemo(() => rarityTiers(props.prizes));
-  const overflow = createMemo(
-    () => props.prizes.reduce((sum, p) => sum + Math.max(0, p.probabilityPercent), 0) > 100,
+  // 整数化加总：刚好 100% 的表不能因为浮点误差被当成超标，标题跟着换成「實際機率」。
+  const overflow = createMemo(() =>
+    exceedsHundredPercent(sumExact(props.prizes.map((p) => Math.max(0, p.probabilityPercent)))),
   );
 
   /**
@@ -644,14 +652,21 @@ export default function GachaSimulator(props: GachaSimulatorProps) {
     >
       <h3 class="gct-block-title">模擬轉蛋</h3>
 
-      <div class="gct-btn-row">
-        <button class="gct-btn" type="button" disabled={busy()} onClick={() => pull(1)}>
+      {/* 单抽与十连是同一种动作，长得一样；不让其中一颗实心，免得看起来像分页切换。 */}
+      <div class="gct-btn-row gct-sim-bar">
+        <button
+          class="gct-btn"
+          type="button"
+          data-variant="draw"
+          disabled={busy()}
+          onClick={() => pull(1)}
+        >
           單抽
         </button>
         <button
           class="gct-btn"
           type="button"
-          data-variant="primary"
+          data-variant="draw"
           disabled={busy()}
           onClick={() => pull(10)}
         >
@@ -678,9 +693,19 @@ export default function GachaSimulator(props: GachaSimulatorProps) {
           />
           <span>次</span>
         </label>
-        <button class="gct-btn" type="button" disabled={!busy()} onClick={() => finish(false)}>
-          跳過
-        </button>
+        <label class="gct-check gct-sim-skip">
+          <input
+            type="checkbox"
+            checked={skipAnimation()}
+            onChange={(event) => {
+              const checked = event.currentTarget.checked;
+              setSkipAnimation(checked);
+              // 演出途中打开就当场跳到结果，原本「跳过」按钮的用途由这里接手
+              if (checked) finish(false);
+            }}
+          />
+          <span>跳過動畫</span>
+        </label>
         <span class="gct-sim-spacer" />
         <button
           class="gct-btn"

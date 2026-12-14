@@ -76,8 +76,10 @@ export interface Token {
   base: string;
   /** 詞性（輸出語言） */
   pos: string;
-  /** 語境對應的釋義（輸出語言） */
+  /** 語境對應的釋義（輸出語言）；完整版，放在滑過提示與詳解 */
   meaning: string;
+  /** 卡片上的極簡核心義（2–5 字）；舊快取／歷史沒有此欄，為空時由 meaning 推出 */
+  gloss: string;
 }
 
 /** 語素（點詞後的深層拆解，即評論者說的第二層） */

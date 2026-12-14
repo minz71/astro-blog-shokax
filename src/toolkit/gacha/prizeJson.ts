@@ -19,6 +19,7 @@
  * 所以提示词要求目标列绝不合并。
  */
 
+import { exceedsHundredPercent, sumExact } from "./probabilitySum";
 import { MAX_AMOUNT, MAX_PRIZE_NAME_LENGTH, MAX_PRIZES, MIN_PROBABILITY_PERCENT } from "./state";
 import type { GachaPrize } from "./state";
 
@@ -250,7 +251,8 @@ export function parsePrizeImport(text: string): PrizeImportResult {
       name: count > 1 ? mergedName(name, count) : name.slice(0, MAX_PRIZE_NAME_LENGTH),
       probabilityPercent: totalPercent,
       // 合并列共用单个奖品的价值：期望值 (Σpᵢ)·v 与逐列相加的 Σpᵢ·v 完全相等。
-      value: clamp(value, 0, MAX_AMOUNT),
+      // 价值可以是负数（抽到反而要倒贴的东西），只夹住绝对值上限。
+      value: clamp(value, -MAX_AMOUNT, MAX_AMOUNT),
     });
   }
 
@@ -258,8 +260,9 @@ export function parsePrizeImport(text: string): PrizeImportResult {
     return { ok: false, error: "prizes 陣列裡沒有任何一列看得懂的獎品。" };
   }
 
-  const total = prizes.reduce((sum, prize) => sum + prize.probabilityPercent, 0);
-  if (total > 100) {
+  // 整数化加总：浮点相加会让刚好 100% 的表变成 100.00000000000001 而误报超标。
+  const total = sumExact(prizes.map((prize) => prize.probabilityPercent));
+  if (exceedsHundredPercent(total)) {
     warnings.push(`機率總和 ${total.toFixed(2)}% 超過 100%，同一抽不可能同時中兩列，請檢查。`);
   }
 
@@ -271,7 +274,7 @@ export function parsePrizeImport(text: string): PrizeImportResult {
   }
 
   const cost = readNumber(root, ["costPerTrial"]);
-  if (cost !== null) patch.costPerTrial = clamp(cost, 0, MAX_AMOUNT);
+  if (cost !== null) patch.costPerTrial = clamp(cost, -MAX_AMOUNT, MAX_AMOUNT);
 
   return { ok: true, patch, warnings };
 }

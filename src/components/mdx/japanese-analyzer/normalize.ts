@@ -47,6 +47,7 @@ function toToken(t: Rec): Token {
     base: str(t.base, word),
     pos: str(t.pos),
     meaning: str(t.meaning),
+    gloss: str(t.gloss),
   };
 }
 

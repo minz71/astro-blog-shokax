@@ -12,6 +12,8 @@
  * 在任何输入下都说得通。
  */
 
+import { PROBABILITY_DIGITS, sumExact } from "./probabilitySum";
+
 export interface PrizeOdds {
   /** 单抽抽中这个奖品的机率，0–1。 */
   probability: number;
@@ -70,30 +72,43 @@ function safeDivide(numerator: number, denominator: number): number {
   return numerator / denominator;
 }
 
+/**
+ * 价值的防御：NaN 与 Infinity 当 0。
+ *
+ * 负数是合法的（抽到反而要倒贴的东西），照常计入；只有算不出数字的值要挡，
+ * 否则一列坏资料会让期望值整排变成「—」。
+ */
+function safeValue(value: number): number {
+  return Number.isFinite(value) ? value : 0;
+}
+
 export function calculateExpectation(input: GachaEconomicsInput): ExpectationResult {
   const { prizes, targetIndex, trials, costPerTrial } = input;
 
-  let totalProbability = 0;
   let valuePerTrial = 0;
   const expectedCounts: number[] = [];
   for (const prize of prizes) {
-    totalProbability += prize.probability;
-    valuePerTrial += prize.probability * prize.value;
+    valuePerTrial += prize.probability * safeValue(prize.value);
     expectedCounts.push(trials * prize.probability);
   }
+  // 机率总和走整数化加总：0.6% + 5.1% + 94.3% 用浮点加会停在 0.9999999999999999。
+  const totalProbability = sumExact(
+    prizes.map((prize) => prize.probability),
+    PROBABILITY_DIGITS,
+  );
 
   const target = prizes[targetIndex];
   const targetProbability = target?.probability ?? 0;
   // 目标以外的每抽贡献。用总和减掉目标那一项，而不是再跑一次回圈：两者等价，
   // 但少一次遍历也少一次「回圈条件写错」的机会。
-  const othersValuePerTrial = valuePerTrial - targetProbability * (target?.value ?? 0);
+  const othersValuePerTrial = valuePerTrial - targetProbability * safeValue(target?.value ?? 0);
 
   const totalCost = trials * costPerTrial;
   const expectedGross = trials * valuePerTrial;
 
   return {
     totalProbability,
-    residualProbability: Math.max(0, 1 - totalProbability),
+    residualProbability: Math.max(0, sumExact([1, -totalProbability], PROBABILITY_DIGITS)),
     valuePerTrial,
     netPerTrial: valuePerTrial - costPerTrial,
     totalCost,

@@ -129,6 +129,86 @@ export const IconAlertTriangle: FC = () => (
   </svg>
 );
 
+export const IconEye: FC = () => (
+  <svg {...base}>
+    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+
+export const IconEyeOff: FC = () => (
+  <svg {...base}>
+    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.4 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19" />
+    <path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3.6 8 10 8a9.74 9.74 0 0 0 5.39-1.61" />
+    <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+    <line x1="2" y1="2" x2="22" y2="22" />
+  </svg>
+);
+
+/** 插頭：測試連線 */
+export const IconPlug: FC = () => (
+  <svg {...base}>
+    <path d="M9 2v6M15 2v6" />
+    <path d="M6 8h12v3a6 6 0 0 1-12 0z" />
+    <path d="M12 17v5" />
+  </svg>
+);
+
+/** 文字行：一般設定 */
+export const IconSliders: FC = () => (
+  <svg {...base}>
+    <line x1="4" y1="21" x2="4" y2="14" />
+    <line x1="4" y1="10" x2="4" y2="3" />
+    <line x1="12" y1="21" x2="12" y2="12" />
+    <line x1="12" y1="8" x2="12" y2="3" />
+    <line x1="20" y1="21" x2="20" y2="16" />
+    <line x1="20" y1="12" x2="20" y2="3" />
+    <line x1="1" y1="14" x2="7" y2="14" />
+    <line x1="9" y1="8" x2="15" y2="8" />
+    <line x1="17" y1="16" x2="23" y2="16" />
+  </svg>
+);
+
+/** 文件：Prompt */
+export const IconFileText: FC = () => (
+  <svg {...base}>
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+    <polyline points="14 2 14 8 20 8" />
+    <line x1="16" y1="13" x2="8" y2="13" />
+    <line x1="16" y1="17" x2="8" y2="17" />
+  </svg>
+);
+
+/** 樹狀分支：修飾關係 */
+export const IconTree: FC = () => (
+  <svg {...base}>
+    <circle cx="6" cy="5" r="2" />
+    <circle cx="6" cy="19" r="2" />
+    <circle cx="18" cy="12" r="2" />
+    <path d="M6 7v10" />
+    <path d="M6 12h4a4 4 0 0 0 4-4V5" />
+    <path d="M14 12h2" />
+  </svg>
+);
+
+/** 書本：句型與慣用語 */
+export const IconBook: FC = () => (
+  <svg {...base}>
+    <path d="M3 19a9 9 0 0 1 9 0 9 9 0 0 1 9 0" />
+    <path d="M3 6a9 9 0 0 1 9 0 9 9 0 0 1 9 0" />
+    <path d="M3 6v13M12 6v13M21 6v13" />
+  </svg>
+);
+
+/** 對話框加驚嘆號：原文提示 */
+export const IconMessageAlert: FC = () => (
+  <svg {...base}>
+    <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z" />
+    <line x1="12" y1="8" x2="12" y2="12" />
+    <line x1="12" y1="15.5" x2="12.01" y2="15.5" />
+  </svg>
+);
+
 export const IconSitemap: FC = () => (
   <svg {...base}>
     <rect x="9" y="3" width="6" height="5" rx="1" />

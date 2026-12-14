@@ -166,7 +166,8 @@ function normalizePrize(input: unknown, index: number): GachaPrize {
   return {
     name: name || `獎品 ${index + 1}`,
     probabilityPercent: clampNumber(raw.probabilityPercent, MIN_PROBABILITY_PERCENT, 100, 1),
-    value: clampNumber(raw.value, 0, MAX_AMOUNT, 0),
+    // 价值与成本都允许负数，只守住绝对值上限（理由见 MAX_AMOUNT）
+    value: clampNumber(raw.value, -MAX_AMOUNT, MAX_AMOUNT, 0),
   };
 }
 
@@ -212,7 +213,12 @@ export function normalizeState(input: unknown): GachaState {
       99.99,
       DEFAULT_STATE.confidencePercent,
     ),
-    costPerTrial: clampNumber(raw.costPerTrial, 0, MAX_AMOUNT, DEFAULT_STATE.costPerTrial),
+    costPerTrial: clampNumber(
+      raw.costPerTrial,
+      -MAX_AMOUNT,
+      MAX_AMOUNT,
+      DEFAULT_STATE.costPerTrial,
+    ),
     distColumns: normalizeDistColumns(raw.distColumns),
   };
 }

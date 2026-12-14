@@ -10,7 +10,7 @@ import { TOOLS } from "../support/routes";
  * 不断言抽到哪一层。
  *
  * playwright.config 全域开着 reducedMotion: "reduce"，预设走的就是「不播动画、直接出结果」
- * 那条路；演出与「跳过」另外在 no-preference 底下测。
+ * 那条路；演出与「跳過動畫」开关另外在 no-preference 底下测。
  */
 
 async function openSimulator(page: Page): Promise<Locator> {
@@ -26,13 +26,23 @@ async function openSimulator(page: Page): Promise<Locator> {
 const button = (sim: Locator, name: string) => sim.getByRole("button", { name, exact: true });
 const tallyHead = (sim: Locator) => sim.locator(".gct-sim-tally thead th").first();
 const cards = (sim: Locator) => sim.locator(".gct-sim-card");
+/** 按钮看起来的样子：背景、字色、边框、字重。 */
+const look = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return [style.backgroundColor, style.color, style.borderColor, style.fontWeight];
+  });
+/** 「跳過動畫」是常驻的 checkbox 开关，不是演出中才能按的按钮。 */
+const skipSwitch = (sim: Locator) => sim.getByRole("checkbox", { name: "跳過動畫" });
 
 test.describe("模拟转蛋：减少动态", () => {
   test("@regression 十连与单抽直接翻开，累计数跟着加", async ({ page }) => {
     const sim = await openSimulator(page);
 
     await expect(sim.locator(".gct-sim-hint")).toBeVisible();
-    await expect(button(sim, "跳過")).toBeDisabled();
+    // 开关平常就能切，不会是一颗灰掉、看起来像坏掉的按钮
+    await expect(skipSwitch(sim)).toBeEnabled();
+    await expect(skipSwitch(sim)).not.toBeChecked();
     await expect(button(sim, "清空紀錄")).toBeDisabled();
 
     await button(sim, "十連").click();
@@ -42,7 +52,6 @@ test.describe("模拟转蛋：减少动态", () => {
     await expect(sim.locator(".gct-sim-name")).toHaveCount(10);
     await expect(tallyHead(sim)).toHaveText("累計 10 抽");
     await expect(sim.locator(".gct-sim-summary")).toContainText("這次十連");
-    await expect(button(sim, "跳過")).toBeDisabled();
 
     await button(sim, "單抽").click();
     await expect(cards(sim)).toHaveCount(1);
@@ -89,6 +98,15 @@ test.describe("模拟转蛋：减少动态", () => {
     await expect(tallyHead(sim)).toHaveText("累計 24 抽");
   });
 
+  test("@regression 单抽与十连是同一种按钮样式", async ({ page }) => {
+    const sim = await openSimulator(page);
+    const single = button(sim, "單抽");
+    const ten = button(sim, "十連");
+    await expect(single).toHaveAttribute("data-variant", "draw");
+    await expect(ten).toHaveAttribute("data-variant", "draw");
+    expect(await look(single)).toEqual(await look(ten));
+  });
+
   test("@regression 改了奖品表就清空模拟纪录", async ({ page }) => {
     const sim = await openSimulator(page);
 
@@ -105,23 +123,43 @@ test.describe("模拟转蛋：减少动态", () => {
   });
 });
 
+test.describe("模拟转蛋：手机宽度", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("@regression 二十连的牌不会撑出舞台，整页也没有水平卷动", async ({ page }) => {
+    const sim = await openSimulator(page);
+    await sim.locator(".gct-sim-count input").fill("20");
+    await sim.locator(".gct-sim-deck").click();
+    await expect(sim.locator('.gct-sim-card[data-state="revealed"]')).toHaveCount(20);
+
+    // 舞台是 overflow: hidden，撑出去的牌只会被裁掉，光看整页 scrollWidth 抓不到
+    const stage = await sim
+      .locator(".gct-sim-stage")
+      .evaluate((element) => [element.scrollWidth, element.clientWidth]);
+    expect(stage[0]).toBeLessThanOrEqual(stage[1]);
+    const doc = await page.evaluate(() => [
+      document.documentElement.scrollWidth,
+      document.documentElement.clientWidth,
+    ]);
+    expect(doc[0]).toBeLessThanOrEqual(doc[1]);
+  });
+});
+
 test.describe("模拟转蛋：完整演出", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
-  test("@regression 演出中可以跳过，牌直接停在翻开后的样子", async ({ page }) => {
+  test("@regression 演出中打开「跳過動畫」，牌直接停在翻开后的样子", async ({ page }) => {
     const sim = await openSimulator(page);
 
     await button(sim, "十連").click();
     await expect(cards(sim)).toHaveCount(10);
-    // 演出中：开抽按钮锁住、跳过可按，累计数还没动（不能先剧透）
+    // 演出中：开抽按钮锁住，累计数还没动（不能先剧透）
     await expect(button(sim, "十連")).toBeDisabled();
-    await expect(button(sim, "跳過")).toBeEnabled();
     await expect(tallyHead(sim)).toHaveText("累計 0 抽");
 
-    await button(sim, "跳過").click();
+    await skipSwitch(sim).check();
     await expect(sim.locator('.gct-sim-card[data-state="revealed"]')).toHaveCount(10);
     await expect(tallyHead(sim)).toHaveText("累計 10 抽");
-    await expect(button(sim, "跳過")).toBeDisabled();
     await expect(button(sim, "十連")).toBeEnabled();
 
     // 跳过后不能留下暗幕或浮起来的牌
@@ -129,16 +167,27 @@ test.describe("模拟转蛋：完整演出", () => {
     await expect(sim.locator(".gct-sim-dim")).toHaveCSS("opacity", "0");
   });
 
+  test("@regression 「跳過動畫」开着时，开抽直接出结果", async ({ page }) => {
+    const sim = await openSimulator(page);
+
+    await skipSwitch(sim).check();
+    await button(sim, "十連").click();
+    // 不经过演出：牌一出来就是翻开的，开抽按钮也没有被锁住
+    await expect(sim.locator('.gct-sim-card[data-state="revealed"]')).toHaveCount(10);
+    await expect(tallyHead(sim)).toHaveText("累計 10 抽");
+    await expect(button(sim, "十連")).toBeEnabled();
+  });
+
   test("@regression 单抽演出会自己跑完", async ({ page }) => {
     const sim = await openSimulator(page);
 
     await button(sim, "單抽").click();
-    await expect(button(sim, "跳過")).toBeEnabled();
+    await expect(button(sim, "單抽")).toBeDisabled();
     // 洗牌＋发牌＋最长的目标揭晓约 4.5 秒，留足余裕
     await expect(sim.locator('.gct-sim-card[data-state="revealed"]')).toHaveCount(1, {
       timeout: 10_000,
     });
-    await expect(button(sim, "跳過")).toBeDisabled({ timeout: 10_000 });
+    await expect(button(sim, "單抽")).toBeEnabled({ timeout: 10_000 });
     await expect(tallyHead(sim)).toHaveText("累計 1 抽");
   });
 });

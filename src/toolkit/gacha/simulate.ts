@@ -5,6 +5,8 @@
  * 0.6% 到底有多难中。纯函式、rng 由外部注入，单元测试才能把每一个边界钉死。
  */
 
+import { PERCENT_EPSILON, exceedsHundredPercent, sumExact } from "./probabilitySum";
+
 /** 抽奖只需要机率；名称、价值都是显示层的事。 */
 export interface DrawablePrize {
   probabilityPercent: number;
@@ -43,8 +45,10 @@ function weightOf(prize: DrawablePrize): number {
  * 而使用者只会觉得工具坏了。
  */
 export function drawDenominator(prizes: readonly DrawablePrize[]): number {
-  const sum = prizes.reduce((total, prize) => total + weightOf(prize), 0);
-  return Math.max(100, sum);
+  // 整数化加总：刚好 100% 的表用浮点加可能变成 100.00000000000001，
+  // 分母因此被撑大一点点，「没中」就会多出一个 1e-14% 的怪数字。
+  const sum = sumExact(prizes.map(weightOf));
+  return exceedsHundredPercent(sum) ? sum : 100;
 }
 
 /**
@@ -59,7 +63,7 @@ export function effectiveRates(prizes: readonly DrawablePrize[]): {
 } {
   const denominator = drawDenominator(prizes);
   const rates = prizes.map((prize) => (weightOf(prize) / denominator) * 100);
-  const missRate = Math.max(0, 100 - rates.reduce((total, rate) => total + rate, 0));
+  const missRate = Math.max(0, sumExact([100, ...rates.map((rate) => -rate)]));
   return { rates, missRate };
 }
 
@@ -72,8 +76,8 @@ export function drawOnce(
   prizes: readonly DrawablePrize[],
   rng: () => number = Math.random,
 ): number {
-  const sum = prizes.reduce((total, prize) => total + weightOf(prize), 0);
-  const denominator = Math.max(100, sum);
+  const sum = sumExact(prizes.map(weightOf));
+  const denominator = drawDenominator(prizes);
   let remaining = rng() * denominator;
   let lastPositive = MISS;
 
@@ -87,7 +91,7 @@ export function drawOnce(
 
   // 总和 ≥ 100% 时没有「没中」这块区间；浮点误差让 remaining 剩下一点点正数时，
   // 归给最后一个有机率的列，不能凭空变出一次没中。
-  return sum >= 100 ? lastPositive : MISS;
+  return sum >= 100 - PERCENT_EPSILON ? lastPositive : MISS;
 }
 
 /** 连抽 count 次。 */

@@ -1,11 +1,13 @@
 /** @jsxImportSource react */
 import React, { type FC } from "react";
-import type { WordDetail } from "./types";
+import type { Token, WordDetail } from "./types";
 import { posColor, hasKanji } from "./TokenView";
 import { IconVolume, IconX } from "./icons";
 
 interface Props {
   word: string;
+  /** 解析結果裡的這個詞：詳解還在載入時先秀詞性與語境釋義，不必空等 */
+  token?: Token | null;
   detail: WordDetail | null;
   loading: boolean;
   error: string | null;
@@ -13,7 +15,15 @@ interface Props {
   onSpeak: (text: string) => void;
 }
 
-export const WordDetailPanel: FC<Props> = ({ word, detail, loading, error, onClose, onSpeak }) => {
+export const WordDetailPanel: FC<Props> = ({
+  word,
+  token,
+  detail,
+  loading,
+  error,
+  onClose,
+  onSpeak,
+}) => {
   return (
     <div className="ja-detail">
       <div className="ja-detail-head">
@@ -40,6 +50,16 @@ export const WordDetailPanel: FC<Props> = ({ word, detail, loading, error, onClo
         </button>
       </div>
 
+      {(loading || error) && token && (token.pos || token.meaning) ? (
+        <div className="ja-detail-quick">
+          {token.pos ? (
+            <span className="ja-chip" style={{ "--tk-color": posColor(token.pos) }}>
+              {token.pos}
+            </span>
+          ) : null}
+          {token.meaning ? <p className="ja-detail-meaning">{token.meaning}</p> : null}
+        </div>
+      ) : null}
       {loading ? (
         <div className="ja-detail-loading">
           <span className="ja-spinner" /> 查詢中…

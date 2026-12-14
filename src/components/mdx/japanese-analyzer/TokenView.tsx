@@ -1,14 +1,14 @@
 /** @jsxImportSource react */
 import { type FC } from "react";
 import type { Token, ViewPrefs } from "./types";
+import type { TokenSpan } from "./structureLogic";
+import { cardGloss } from "./gloss";
 
 // 詞性色以 CSS 自訂屬性傳給樣式（.ja-token 等）。React 的 CSSProperties 不認得自訂屬性，
 // 在這裡宣告一次，各元件的 style 就不必再做型別斷言。
 declare module "react" {
   interface CSSProperties {
     "--tk-color"?: string;
-    /** 修飾關係的巢狀深度（StructurePanel） */
-    "--depth"?: number;
   }
 }
 
@@ -72,25 +72,47 @@ export const hasKanji = (s: string): boolean => KANJI.test(s);
 const isPunct = (t: Token): boolean =>
   !t.reading && !t.meaning && /^[\p{P}\p{S}\s]+$/u.test(t.word);
 
+/** 句構區滑過某一項時，上方詞卡的連動高亮 */
+export interface TokenHighlight {
+  /** 子句／片段本身 */
+  span: TokenSpan | null;
+  /** 它修飾的對象 */
+  target: TokenSpan | null;
+  /** clause：修飾關係（藍）；note：原文提示（橘） */
+  tone: "clause" | "note";
+}
+
 interface Props {
   tokens: Token[];
   view: ViewPrefs;
   selected: number | null;
   onSelect: (index: number) => void;
+  highlight?: TokenHighlight | null;
 }
+
+const inSpan = (s: TokenSpan | null, i: number): boolean => !!s && i >= s.start && i < s.end;
 
 /** 該詞是否要標假名（只有含漢字、且讀音與表層不同才有意義） */
 const rubyable = (t: Token): boolean => hasKanji(t.word) && !!t.reading && t.reading !== t.word;
 
-export const TokenView: FC<Props> = ({ tokens, view, selected, onSelect }) => {
+export const TokenView: FC<Props> = ({ tokens, view, selected, onSelect, highlight }) => {
   const flow = view.view === "flow";
+  const hlOn = !!(highlight?.span || highlight?.target);
+
+  /** 高亮的 class 由這裡單一來源拼裝，不另外 classList 改 DOM */
+  const hlClass = (i: number): string => {
+    if (!highlight) return "";
+    if (inSpan(highlight.target, i)) return " ja-tk--target";
+    if (inSpan(highlight.span, i)) return ` ja-tk--hl ja-tk--${highlight.tone}`;
+    return "";
+  };
 
   return (
-    <div className={`ja-tokens${flow ? " ja-tokens--flow" : ""}`}>
+    <div className={`ja-tokens${flow ? " ja-tokens--flow" : ""}${hlOn ? " ja-tokens--dim" : ""}`}>
       {tokens.map((t, i) => {
         if (isPunct(t)) {
           return (
-            <span key={i} className="ja-token-punct">
+            <span key={i} className={`ja-token-punct${hlClass(i)}`}>
               {t.word}
             </span>
           );
@@ -100,7 +122,15 @@ export const TokenView: FC<Props> = ({ tokens, view, selected, onSelect }) => {
         const showRuby = view.showFurigana && rubyable(t);
         // 羅馬音不像假名只限漢字：純假名詞也有用（初學者讀假名的輔助），空值則不佔位
         const showRomaji = view.showRomaji && !!t.romaji;
-        const title = `${t.pos}${t.meaning ? "・" + t.meaning : ""}`;
+        const gloss = cardGloss(t);
+        // 完整的語境釋義放在滑過提示（桌面）；觸控裝置點一下直接開詳解
+        const tip =
+          t.pos || t.meaning ? (
+            <span className="ja-token-tip" role="tooltip">
+              {t.pos ? <span className="ja-token-tip-pos">{t.pos}</span> : null}
+              {t.meaning ? <span className="ja-token-tip-meaning">{t.meaning}</span> : null}
+            </span>
+          ) : null;
 
         // 行文模式：不畫卡片，假名在上、詞性色只留底線
         if (flow) {
@@ -108,14 +138,14 @@ export const TokenView: FC<Props> = ({ tokens, view, selected, onSelect }) => {
             <button
               key={i}
               type="button"
-              className={`ja-token-flow${selected === i ? " ja-token-flow--sel" : ""}`}
+              className={`ja-token-flow${selected === i ? " ja-token-flow--sel" : ""}${hlClass(i)}`}
               style={{ "--tk-color": color }}
               onClick={() => onSelect(i)}
-              title={title}
             >
               <span className="ja-token-flow-reading">{showRuby ? t.reading : " "}</span>
               <span className="ja-token-flow-word">{t.word}</span>
               {showRomaji ? <span className="ja-token-romaji">{t.romaji}</span> : null}
+              {tip}
             </button>
           );
         }
@@ -124,18 +154,16 @@ export const TokenView: FC<Props> = ({ tokens, view, selected, onSelect }) => {
           <button
             key={i}
             type="button"
-            className={`ja-token${selected === i ? " ja-token--sel" : ""}`}
+            className={`ja-token${selected === i ? " ja-token--sel" : ""}${hlClass(i)}`}
             style={{ "--tk-color": color }}
             onClick={() => onSelect(i)}
-            title={title}
           >
             {label ? <span className="ja-token-pos">{label}</span> : null}
             <span className="ja-token-reading">{showRuby ? t.reading : " "}</span>
             <span className="ja-token-word">{t.word}</span>
             {showRomaji ? <span className="ja-token-romaji">{t.romaji}</span> : null}
-            {view.showGloss && t.meaning ? (
-              <span className="ja-token-meaning">{t.meaning}</span>
-            ) : null}
+            {view.showGloss && gloss ? <span className="ja-token-meaning">{gloss}</span> : null}
+            {tip}
           </button>
         );
       })}

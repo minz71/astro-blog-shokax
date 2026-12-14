@@ -584,9 +584,12 @@
   transition: all var(--ja-transition);
   font-family: var(--ja-jp);
 }
-.ja-token:hover {
-  transform: translateY(-1px);
-  border-color: color-mix(in oklab, var(--tk-color, var(--ja-border)) 42%, transparent);
+/* 觸控裝置沒有真正的 hover：點完會黏在 :hover 狀態，位移只給有滑鼠的裝置 */
+@media (hover: hover) {
+  .ja-token:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in oklab, var(--tk-color, var(--ja-border)) 42%, transparent);
+  }
 }
 .ja-token--sel {
   background: var(--ja-surface);
@@ -614,6 +617,7 @@
   gap: 12px 3px;
 }
 .ja-token-flow {
+  position: relative;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -625,8 +629,10 @@
   transition: background var(--ja-transition);
   font-family: var(--ja-jp);
 }
-.ja-token-flow:hover {
-  background: color-mix(in oklab, var(--tk-color, var(--ja-muted)) 12%, transparent);
+@media (hover: hover) {
+  .ja-token-flow:hover {
+    background: color-mix(in oklab, var(--tk-color, var(--ja-muted)) 12%, transparent);
+  }
 }
 .ja-token-flow--sel {
   background: color-mix(in oklab, var(--tk-color, var(--ja-accent)) 18%, transparent);
@@ -670,19 +676,105 @@
   color: var(--ja-muted);
   white-space: nowrap;
 }
-/* 釋義最多兩行再截斷（單行幾乎每張都變「…」）；完整說明留給點擊後的詳解與 title 提示 */
+/* 卡片只印 2–5 字的核心義（模型的 gloss 欄位），一行不截成兩行；
+   完整的語境釋義在滑過提示（.ja-token-tip）與點擊後的詳解裡。
+   舊資料沒有 gloss 時由 meaning 推出，仍過長才單行省略。 */
 .ja-token-meaning {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1.3;
   color: var(--ja-muted);
-  max-width: 8.5em;
-  text-align: center;
+  max-width: 7em;
+  white-space: nowrap;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+}
+
+/* 滑過詞卡的提示：詞性全名＋完整語境釋義。只在有滑鼠的裝置顯示；
+   觸控點一下就開詳解，詳解載入前也會先秀這兩項 */
+.ja-token-tip {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 5;
+  width: max-content;
+  max-width: 16rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--ja-border);
+  border-radius: var(--ja-radius-xs);
+  background: var(--grey-1);
+  box-shadow: var(--shadow-float-soft);
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+  transform: translateX(-50%);
+  flex-direction: column;
+  gap: 2px;
+}
+.ja-token-tip-pos {
+  font-size: 11px;
+  font-weight: 700;
+  color: color-mix(in oklab, var(--tk-color, var(--ja-muted)) 75%, var(--ja-ink-strong));
+}
+.ja-token-tip-meaning {
+  font-family: var(--ja-jp);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ja-ink-strong);
+}
+@media (hover: hover) {
+  .ja-token:hover .ja-token-tip,
+  .ja-token-flow:hover .ja-token-tip {
+    display: flex;
+  }
+  /* 已展開詳解的那個詞不必再提示 */
+  .ja-token--sel .ja-token-tip,
+  .ja-token-flow--sel .ja-token-tip {
+    display: none;
+  }
+}
+
+/* ───────── 句構連動高亮（滑過修飾關係／原文提示時） ───────── */
+
+/* 其餘詞淡出，被指到的詞才看得出位置；樣式全由 TokenView 拼出的 class 決定 */
+.ja-tokens > * {
+  transition:
+    opacity 0.15s ease,
+    box-shadow 0.15s ease,
+    background 0.15s ease;
+}
+.ja-tokens--dim > :not(.ja-tk--hl, .ja-tk--target) {
+  opacity: 0.3;
+}
+.ja-token.ja-tk--hl {
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-pink) 55%, transparent);
+}
+.ja-token.ja-tk--note {
+  box-shadow: 0 0 0 2px var(--color-orange);
+}
+/* 被修飾的對象：實線粗框＋微微浮起，與子句（細框）區分 */
+.ja-token.ja-tk--target {
+  box-shadow:
+    0 0 0 2.5px var(--color-pink),
+    0 0 0 6px color-mix(in oklab, var(--color-pink) 18%, transparent);
+  transform: translateY(-2px);
+}
+.ja-token-flow.ja-tk--hl {
+  background: var(--color-pink-light);
+}
+.ja-token-flow.ja-tk--note {
+  background: color-mix(in oklab, var(--color-orange) 18%, transparent);
+}
+.ja-token-flow.ja-tk--target {
+  outline: 2px solid var(--color-pink);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ja-tokens > *,
+  .ja-token.ja-tk--target {
+    transition: none;
+    transform: none;
+  }
 }
 .ja-token-punct {
   align-self: flex-end;
@@ -795,6 +887,13 @@
   font-size: 13px;
   color: var(--ja-muted);
   margin-top: 3px;
+}
+/* 詳解載入中先秀解析結果裡的詞性與語境釋義（觸控點一下就看得到完整釋義） */
+.ja-detail-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
 }
 .ja-detail-loading {
   display: flex;
@@ -1049,30 +1148,6 @@
   border-color: var(--ja-hover);
   box-shadow: var(--ja-focus-ring);
 }
-.ja-key-row {
-  display: flex;
-  gap: 8px;
-}
-.ja-note {
-  display: flex;
-  gap: 9px;
-  padding: 12px;
-  border-radius: var(--ja-radius-xs);
-  background: var(--ja-accent-soft);
-  border: 1px solid var(--ja-accent-border);
-}
-.ja-note svg {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: var(--ja-accent);
-}
-.ja-note p {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--ja-ink);
-}
 .ja-modal-foot {
   display: flex;
   align-items: center;
@@ -1084,6 +1159,363 @@
 .ja-modal-foot-right {
   display: flex;
   gap: 8px;
+}
+
+/* 主題的 <main> 自成一個疊層（z-index: var(--z-content)），彈窗再高的 z-index 也出不了 main，
+   站點的浮動工具列（z 40）會蓋在彈窗上、手機上正好擋住「儲存」。
+   彈窗開著時才把 main 拉到最上層；這份樣式只在本工具頁載入，不影響其他頁 */
+main:has(#ja-analyzer-root .ja-modal-overlay) {
+  z-index: var(--z-fullscreen, 9999);
+}
+
+/* ───────── 設定：兩欄（左分頁、右內容） ───────── */
+
+/* 彈窗本身不捲：標題列與底部（儲存狀態、儲存鈕）固定，只有右側內容區捲動。
+   高度固定，切換分頁時彈窗大小不會跳 */
+.ja-modal.ja-settings {
+  display: flex;
+  flex-direction: column;
+  max-width: 880px;
+  height: min(88dvh, 680px);
+  max-height: none;
+  overflow: hidden;
+}
+.ja-settings .ja-modal-head,
+.ja-settings .ja-modal-foot {
+  flex-shrink: 0;
+}
+.ja-settings-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 188px minmax(0, 1fr);
+}
+.ja-settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 10px;
+  border-right: 1px solid var(--ja-border);
+  background: var(--ja-panel);
+  overflow-y: auto;
+}
+.ja-settings-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  height: 2.3rem;
+  padding: 0 0.75rem;
+  border: none;
+  border-radius: var(--ja-radius-xs);
+  background: transparent;
+  color: var(--ja-muted);
+  font-size: 0.85rem;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--ja-transition),
+    color var(--ja-transition);
+}
+.ja-settings-tab svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.ja-settings-tab:hover {
+  color: var(--ja-ink-strong);
+  background: color-mix(in srgb, var(--grey-4) 12%, transparent);
+}
+.ja-settings-tab:focus-visible {
+  outline: none;
+  box-shadow: var(--ja-focus-ring);
+}
+.ja-settings-tab--on,
+.ja-settings-tab--on:hover {
+  background: var(--ja-accent-soft);
+  color: var(--ja-ink-strong);
+  font-weight: 600;
+}
+.ja-settings-tab--on::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--ja-hover);
+}
+.ja-settings-pane {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 24px 24px;
+}
+/* 一般欄位限制寬度，不要被拉成一整條；Prompt 編輯區例外，要吃滿寬度 */
+.ja-settings-pane > * {
+  width: 100%;
+  max-width: 36rem;
+}
+.ja-settings-pane--prompt > * {
+  max-width: none;
+}
+.ja-pane-lead {
+  font-size: 0.8rem;
+  line-height: 1.65;
+  color: var(--ja-muted);
+}
+.ja-pane-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ja-pane-section + .ja-pane-section {
+  padding-top: 18px;
+  border-top: 1px solid var(--ja-border);
+}
+#ja-analyzer-root .ja-pane-heading {
+  margin: 0;
+  padding: 0;
+  border: none;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ja-ink-strong);
+}
+/* 分段控制在欄位（flex 直欄）裡會被拉成整行，維持依內容寬度 */
+.ja-settings-pane .ja-seg-ctl {
+  align-self: flex-start;
+}
+.ja-num-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ja-field-hint--warn {
+  color: var(--color-orange);
+}
+
+/* 服務商快速填入 */
+.ja-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ja-presets-label {
+  margin-right: 2px;
+  font-size: 0.75rem;
+  color: var(--ja-muted);
+}
+.ja-preset {
+  height: 1.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--ja-border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ja-ink);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition:
+    border-color var(--ja-transition),
+    background var(--ja-transition);
+}
+.ja-preset:hover,
+.ja-preset:focus-visible {
+  border-color: var(--ja-hover);
+  outline: none;
+}
+.ja-preset--on {
+  border-color: var(--ja-accent-border);
+  background: var(--ja-accent-soft);
+  color: var(--ja-ink-strong);
+  font-weight: 600;
+}
+
+/* 金鑰欄右側的顯示／隱藏眼睛 */
+.ja-input-wrap {
+  position: relative;
+}
+.ja-input--with-btn {
+  padding-right: 2.6rem;
+}
+.ja-input-btn {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: calc(var(--ja-radius-xs) - 2px);
+  background: transparent;
+  color: var(--ja-muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+.ja-input-btn svg {
+  width: 17px;
+  height: 17px;
+}
+.ja-input-btn:hover,
+.ja-input-btn:focus-visible {
+  color: var(--ja-ink-strong);
+  background: var(--ja-accent-soft);
+  outline: none;
+}
+
+/* 測試連線 */
+.ja-test-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.ja-test-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--ja-muted);
+}
+.ja-test-result svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.ja-test-result--ok {
+  color: var(--color-green);
+}
+.ja-test-result--fail {
+  color: var(--color-red);
+}
+
+.ja-danger-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 6px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-red) 22%, transparent);
+  border-radius: var(--ja-radius-sm);
+}
+.ja-danger-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.82rem;
+  color: var(--ja-ink-strong);
+}
+
+/* Prompt：子分頁一次只編一段，編輯區吃滿右側剩餘高度，不再彈窗、輸入框雙重捲動 */
+.ja-prompt-editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ja-prompt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px 12px;
+  border-bottom: 1px solid var(--ja-border);
+}
+.ja-subtabs {
+  display: flex;
+  gap: 2px;
+}
+.ja-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 2.1rem;
+  margin-bottom: -1px;
+  padding: 0 0.8rem;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ja-muted);
+  font-size: 0.82rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--ja-transition),
+    border-color var(--ja-transition);
+}
+.ja-subtab:hover {
+  color: var(--ja-ink-strong);
+}
+.ja-subtab:focus-visible {
+  outline: none;
+  box-shadow: var(--ja-focus-ring);
+}
+.ja-subtab--on {
+  border-bottom-color: var(--ja-hover);
+  color: var(--ja-ink-strong);
+  font-weight: 600;
+}
+.ja-subtab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ja-hover);
+}
+.ja-prompt-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 6px;
+}
+
+/* 底部：儲存狀態＋按鈕 */
+.ja-settings .ja-modal-foot {
+  flex-wrap: wrap;
+  transition: background var(--ja-transition);
+}
+.ja-modal-foot--confirm {
+  background: color-mix(in srgb, var(--color-orange) 10%, transparent);
+}
+.ja-save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.8rem;
+  color: var(--ja-muted);
+}
+.ja-save-status svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.ja-modal-foot--confirm .ja-save-status {
+  color: var(--color-orange);
+  font-weight: 600;
+}
+.ja-save-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ja-hover);
+}
+.ja-settings .ja-btn-danger svg {
+  width: 14px;
+  height: 14px;
 }
 
 /* ───────── Toasts ───────── */
@@ -1249,41 +1681,6 @@
 .ja-input--num {
   max-width: 8rem;
 }
-/* 不設 overflow: hidden：區塊內的欄位提示（.ja-tip-body）要能超出邊框 */
-.ja-section {
-  border: 1px solid var(--ja-border);
-  border-radius: var(--ja-radius-sm);
-  background: var(--ja-panel);
-}
-.ja-section-summary {
-  width: 100%;
-  padding: 11px 14px;
-  border: none;
-  background: none;
-  text-align: left;
-  cursor: pointer;
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--ja-ink-strong);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.ja-section-summary::after {
-  content: "＋";
-  color: var(--ja-muted);
-  font-weight: 400;
-}
-.ja-section.is-open .ja-section-summary::after {
-  content: "－";
-}
-.ja-section-body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 4px 14px 16px;
-}
-
 /* ───────── Settings: 自訂 prompt / 圖片模式 ───────── */
 
 .ja-field-label--row {
@@ -1299,6 +1696,12 @@
 }
 .ja-tip-btn {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* 圖示 14px，點擊範圍放大到 22px（手機也點得到） */
+  width: 22px;
+  height: 22px;
+  margin: -4px;
   padding: 0;
   border: none;
   background: none;
@@ -1314,12 +1717,13 @@
   color: var(--ja-accent);
   outline: none;
 }
+/* fixed 定位、座標由 Tip.tsx 依按鈕位置算好並夾在視窗內：
+   設定的內容區會捲動，absolute 的提示框會被裁掉。寬度上限與 Tip.tsx 的 TIP_WIDTH 一致 */
 .ja-tip-body {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: -0.5rem;
-  z-index: 3;
-  width: min(19rem, 70vw);
+  position: fixed;
+  z-index: calc(var(--z-fullscreen, 9999) + 1);
+  width: max-content;
+  max-width: min(19rem, calc(100vw - 16px));
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--ja-border);
   border-radius: var(--ja-radius-xs);
@@ -1329,24 +1733,20 @@
   font-size: 0.75rem;
   font-weight: 400;
   line-height: 1.6;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(-3px);
-  transition:
-    opacity 0.16s ease,
-    transform 0.16s ease,
-    visibility 0.16s;
+  text-align: left;
+  white-space: normal;
   pointer-events: none;
+  animation: jaTipIn 0.16s ease;
 }
-.ja-tip:hover .ja-tip-body,
-.ja-tip:focus-within .ja-tip-body {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
+@keyframes jaTipIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .ja-tip-body {
-    transition: none;
+    animation: none;
   }
 }
 .ja-tag {
@@ -1376,12 +1776,14 @@
   color: var(--ja-subtle);
   cursor: not-allowed;
 }
-/* 覆蓋 .ja-input 的固定高度與水平內距（那是為單行 input 設的） */
+/* 覆蓋 .ja-input 的固定高度與水平內距（那是為單行 input 設的）。
+   在 Prompt 分頁裡撐滿剩餘高度；長 prompt 只在這一個框內捲動 */
 .ja-prompt-area {
+  flex: 1;
   height: auto;
-  min-height: 108px;
-  padding: 10px 12px;
-  resize: vertical;
+  min-height: 14rem;
+  padding: 12px 14px;
+  resize: none;
   font-family: var(--ja-mono);
   font-size: 12px;
   line-height: 1.65;
@@ -1780,50 +2182,77 @@
 .ja-structure-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
-/* h4 會吃到文章的 `.md h4` 字級，帶 root id 蓋過 */
+/* 辭典式排版：不再一條一個卡片框，只靠留白、字重、極細線與主題粉紅分層。
+   主題粉紅（--color-pink）只用在結構記號（括號、箭頭、導引線、標題圖示），
+   詞性用掉的紅綠藍橘紫不拿來畫結構，免得和上方詞卡的顏色語意打架 */
 #ja-analyzer-root .ja-structure-heading {
-  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
   padding: 0;
   border: none;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--ja-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ja-ink-strong);
 }
+.ja-structure-heading svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--color-pink);
+}
+
+/* ── 修飾關係：無框節點＋樹狀導引線 ── */
 .ja-brackets {
   display: flex;
   flex-direction: column;
-  gap: 6px;
 }
-/* 兩行卡：上行子句→對象、下行角色，左緣一律對齊，不隨子句長短參差。
-   巢狀子句依深度縮排，並把左線換成較淡的顏色，看得出「包在上一張裡面」 */
 .ja-bracket {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-left: calc(var(--depth, 0) * 1.1rem);
+  gap: 1px;
   padding: 6px 10px;
   border-radius: var(--ja-radius-xs);
-  background: var(--ja-surface);
-  border: 1px solid var(--ja-border);
-  border-left: 3px solid var(--color-blue);
+  transition: background var(--ja-transition);
 }
-.ja-bracket--nested {
-  position: relative;
-  border-left-color: color-mix(in srgb, var(--color-blue) 45%, transparent);
+/* 子句包在父節點的導引線裡：左線一路延伸過所有子孫 */
+.ja-bracket-children {
+  margin-left: 16px;
+  padding-left: 14px;
+  border-left: 1.5px solid color-mix(in oklab, var(--color-pink) 35%, transparent);
 }
-/* 連到父卡的小折線 */
+/* 從導引線接到節點的橫線＋節點圓點 */
 .ja-bracket--nested::before {
   content: "";
   position: absolute;
-  left: -0.8rem;
-  top: -4px;
-  width: 0.55rem;
-  height: calc(50% + 4px);
-  border-left: 1px solid var(--ja-border-strong);
-  border-bottom: 1px solid var(--ja-border-strong);
-  border-bottom-left-radius: 4px;
+  left: -14px;
+  top: 17px;
+  width: 10px;
+  border-top: 1.5px solid color-mix(in oklab, var(--color-pink) 35%, transparent);
+}
+.ja-bracket--nested::after {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 14px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-pink);
+}
+/* 能對回上方詞卡的節點：滑過／聚焦時浮出主題的淡粉底 */
+.ja-bracket[data-linked],
+.ja-note-item[data-linked] {
+  cursor: default;
+}
+.ja-bracket[data-linked]:hover,
+.ja-bracket[data-linked]:focus-visible {
+  background: var(--color-pink-light);
+  outline: none;
 }
 .ja-bracket-line {
   display: flex;
@@ -1832,85 +2261,131 @@
   gap: 2px 6px;
 }
 .ja-bracket-text {
+  min-width: 0;
   font-family: var(--ja-jp);
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--ja-ink-strong);
 }
 .ja-bracket-text::before {
   content: "〔";
-  color: var(--color-purple);
+  color: var(--color-pink);
   font-weight: 400;
 }
 .ja-bracket-text::after {
   content: "〕";
-  color: var(--color-purple);
+  color: var(--color-pink);
   font-weight: 400;
 }
+.ja-bracket-arrow {
+  color: var(--color-pink);
+  font-weight: 700;
+}
+/* 修飾對象：無框、只有主題淡青底，和粉紅的子句分得開，視覺重量不壓過子句。
+   不加底線／單邊色條這類裝飾（AI 味），底色就夠區分 */
+.ja-bracket-modifies {
+  padding: 0 0.45rem;
+  border-radius: 4px;
+  background: var(--color-cyan-light);
+  font-family: var(--ja-jp);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ja-ink-strong);
+}
 .ja-bracket-role {
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.5;
   color: var(--ja-muted);
 }
-.ja-bracket-arrow {
-  color: var(--ja-subtle);
-}
-.ja-bracket-modifies {
-  font-family: var(--ja-jp);
-  font-weight: 600;
-  color: var(--color-blue);
-}
+
+/* ── 句型與慣用語：雙欄定義清單＋極細水平分隔線 ── */
 .ja-grammar {
   display: flex;
   flex-direction: column;
-  gap: 6px;
 }
-/* 句型名一行、說明在下面滿版：左緣對齊，不隨句型名長短漂移 */
 .ja-grammar-item {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
+  gap: 4px 20px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--ja-border);
+}
+.ja-grammar-item:last-child {
+  border-bottom: none;
+}
+.ja-grammar-head {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 9px 12px;
-  border-radius: var(--ja-radius-sm);
-  background: var(--ja-accent-soft);
-  border: 1px solid var(--ja-accent-border);
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
 }
 .ja-grammar-form {
   font-family: var(--ja-jp);
-  font-size: 14.5px;
+  font-size: 15.5px;
   font-weight: 700;
   color: var(--ja-ink-strong);
   overflow-wrap: anywhere;
 }
+.ja-grammar-wave {
+  color: var(--color-pink);
+}
+/* 簡義：沿用部落格提示框（note）的淡粉底＋紅字，和文章裡的提示框同一套。
+   變數由元素上的 .danger 類別提供（palette.css） */
 .ja-grammar-meaning {
-  font-size: 13px;
-  color: var(--ja-ink);
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: var(--note-bg);
+  color: var(--note-text);
+  font-size: 12px;
+  font-weight: 600;
   line-height: 1.6;
 }
-.ja-grammar-note {
-  display: block;
-  font-size: 11.5px;
-  /* 淡粉底上 muted 偏淡，用正文色 */
-  color: var(--ja-ink);
-  margin-top: 2px;
+/* 主題的 note 色在暗色下仍是淺底，標籤會像一塊白補丁；暗色改用主題的淡粉＋粉紅 */
+:root[data-theme="dark"] .ja-grammar-meaning {
+  background: var(--color-pink-light);
+  color: var(--color-pink);
 }
+/* p 會吃到文章 `.md p` 的樣式，帶 root id 蓋過 */
+#ja-analyzer-root .ja-grammar-note {
+  /* 約 40 個漢字寬：65ch 是拉丁字母的經驗值，中文一字約佔 2ch */
+  max-width: 40em;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--ja-ink);
+}
+
+/* ── 原文提示：無框列，類別改成小色標 ── */
 .ja-notes {
   display: flex;
   flex-direction: column;
-  gap: 6px;
 }
 .ja-note-item {
+  --ja-note-color: var(--color-orange);
   display: flex;
   gap: 8px;
-  padding: 8px 11px;
-  border-radius: var(--ja-radius-xs);
-  background: color-mix(in oklab, var(--color-orange) 10%, transparent);
-  border: 1px solid color-mix(in oklab, var(--color-orange) 30%, transparent);
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--ja-border);
+  border-radius: 0;
+  transition: background var(--ja-transition);
+}
+.ja-note-item:last-child {
+  border-bottom: none;
+}
+/* 省略／隱含是語境補充、不是錯誤：中性的藍；橘色只留給錯字與不自然 */
+.ja-note-item--info {
+  --ja-note-color: var(--color-blue);
+}
+.ja-note-item[data-linked]:hover,
+.ja-note-item[data-linked]:focus-visible {
+  background: color-mix(in oklab, var(--ja-note-color) 8%, transparent);
+  outline: none;
 }
 .ja-note-icon {
   flex-shrink: 0;
   margin-top: 1px;
-  color: var(--color-orange);
+  color: var(--ja-note-color);
 }
 .ja-note-icon svg {
   width: 15px;
@@ -1929,9 +2404,12 @@
   gap: 6px;
 }
 .ja-note-kind {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--ja-note-color) 16%, transparent);
   font-size: 11px;
   font-weight: 700;
-  color: var(--color-orange);
+  color: var(--ja-ink-strong);
 }
 .ja-note-span {
   font-family: var(--ja-jp);
@@ -1947,15 +2425,6 @@
 .ja-note-suggest {
   font-size: 12px;
   color: var(--ja-muted);
-}
-/* 省略／隱含是語境補充、不是錯誤：改用中性的藍色資訊樣式，橘色只留給錯字與不自然 */
-.ja-note-item--info {
-  background: color-mix(in oklab, var(--color-blue) 8%, transparent);
-  border-color: color-mix(in oklab, var(--color-blue) 26%, transparent);
-}
-.ja-note-item--info .ja-note-icon,
-.ja-note-item--info .ja-note-kind {
-  color: var(--color-blue);
 }
 
 /* ───────── Derivation chain (word detail) ───────── */
@@ -1988,7 +2457,7 @@
 
 @media (max-width: 640px) {
   .ja-shell {
-    padding: 14px;
+    padding: 12px;
   }
   .ja-field-2col {
     grid-template-columns: 1fr;
@@ -2004,6 +2473,146 @@
   }
   .ja-bracket-text {
     min-width: 0;
+  }
+
+  /* iOS 聚焦字級小於 16px 的欄位會自動放大整頁，設定裡的輸入框一律 16px */
+  .ja-input,
+  .ja-prompt-area {
+    font-size: 16px;
+  }
+
+  /* 設定改成全螢幕：分頁變成頂端可橫向捲動的一排，底部儲存列貼底並避開安全區 */
+  .ja-modal-overlay:has(> .ja-settings) {
+    padding: 0;
+  }
+  .ja-modal.ja-settings {
+    max-width: none;
+    height: 100dvh;
+    border: none;
+    border-radius: 0;
+  }
+  .ja-settings .ja-modal-head {
+    padding: 10px 12px 10px 16px;
+  }
+  .ja-settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .ja-settings-nav {
+    flex-direction: row;
+    gap: 4px;
+    padding: 6px 10px;
+    border-right: none;
+    border-bottom: 1px solid var(--ja-border);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  .ja-settings-tab {
+    height: 2.25rem;
+    padding: 0 0.7rem;
+  }
+  .ja-settings-tab--on::before {
+    top: auto;
+    bottom: 0;
+    left: 0.6rem;
+    right: 0.6rem;
+    width: auto;
+    height: 3px;
+  }
+  .ja-settings-pane {
+    padding: 16px 16px 20px;
+  }
+  .ja-prompt-area {
+    min-height: 12rem;
+  }
+  .ja-settings .ja-modal-foot {
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  }
+  .ja-settings .ja-modal-foot-right {
+    margin-left: auto;
+  }
+}
+
+/* 工具本身窄（手機、或桌面但文章欄很窄）：主要動作放大、控制項各佔一整行，
+   不靠縮小字擠在一起 */
+@container (max-width: 560px) {
+  .ja-header-acts {
+    width: 100%;
+  }
+  .ja-header-acts > button {
+    flex: 1;
+  }
+  .ja-actions .ja-btn-primary {
+    flex: 1;
+  }
+  /* 解說程度換到下一行、三格平分整行寬，不會擠出水平捲軸 */
+  .ja-actions .ja-mode-field {
+    width: 100%;
+    margin-left: 0;
+  }
+  .ja-mode-field .ja-seg-ctl {
+    flex: 1;
+  }
+  .ja-mode-field .ja-seg-opt {
+    flex: 1;
+    padding: 0 0.4rem;
+  }
+  .ja-result {
+    padding: 0.6rem 0.65rem 0.75rem;
+  }
+  .ja-seg {
+    padding: 0.65rem;
+  }
+  .ja-view-toggles {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .ja-tokens {
+    gap: 9px 5px;
+  }
+  .ja-token {
+    min-width: 44px;
+    padding: 6px 8px 7px;
+  }
+  .ja-bracket-children {
+    margin-left: 10px;
+  }
+  /* 定義清單折回單欄：句型名＋簡義在上、解說在下 */
+  .ja-grammar-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ja-grammar-head {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+  }
+  .ja-detail {
+    padding: 0.85rem 0.9rem;
+  }
+}
+
+/* 觸控裝置：可點的小控制項拉到至少約 36px 高 */
+@media (pointer: coarse) {
+  .ja-seg-opt,
+  .ja-chip-toggle,
+  .ja-preset {
+    height: 2.25rem;
+  }
+  .ja-speak-btn {
+    height: 2rem;
+  }
+  .ja-icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .ja-icon-btn--sm {
+    width: 32px;
+    height: 32px;
+  }
+  .ja-subtab {
+    height: 2.5rem;
   }
 }
 

@@ -59,6 +59,63 @@ describe("calculateExpectation", () => {
     expect(sparse.residualProbability).toBeCloseTo(0.994, 12);
   });
 
+  it("adds a decimal table up to exactly 100% instead of 99.999…%", () => {
+    const result = calculateExpectation({
+      prizes: [
+        { probability: 33.3 / 100, value: 0 },
+        { probability: 33.3 / 100, value: 0 },
+        { probability: 33.4 / 100, value: 0 },
+      ],
+      targetIndex: 0,
+      trials: 1,
+      costPerTrial: 0,
+    });
+    expect(result.totalProbability).toBe(1);
+    expect(result.residualProbability).toBe(0);
+  });
+
+  it("counts a negative value as a loss", () => {
+    const result = calculateExpectation({
+      prizes: [
+        { probability: 0.5, value: -100 },
+        { probability: 0.5, value: 10 },
+      ],
+      targetIndex: 0,
+      trials: 2,
+      costPerTrial: 10,
+    });
+    expect(result.valuePerTrial).toBe(-45);
+    expect(result.expectedGross).toBe(-90);
+    expect(result.expectedNet).toBe(-110);
+    // 损益两平只看副产物垫的 5，跟目标自己现在填的 -100 无关
+    expect(result.breakEvenTargetValue).toBe(10);
+  });
+
+  it("accepts a negative cost, i.e. being paid to pull", () => {
+    const result = calculateExpectation({
+      prizes: [{ probability: 0.5, value: 10 }],
+      targetIndex: 0,
+      trials: 4,
+      costPerTrial: -2,
+    });
+    expect(result.totalCost).toBe(-8);
+    expect(result.netPerTrial).toBe(7);
+    expect(result.expectedNet).toBe(28);
+  });
+
+  it("treats a non-finite value as zero instead of poisoning every total", () => {
+    const result = calculateExpectation({
+      prizes: [
+        { probability: 0.5, value: Number.NaN },
+        { probability: 0.5, value: 10 },
+      ],
+      targetIndex: 1,
+      trials: 1,
+      costPerTrial: 0,
+    });
+    expect(result.valuePerTrial).toBe(5);
+  });
+
   it("never reports a negative residual when the table over-counts", () => {
     const result = calculateExpectation({
       prizes: [

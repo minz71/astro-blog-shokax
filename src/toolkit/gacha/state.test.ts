@@ -81,6 +81,10 @@ describe("normalizeState", () => {
   it("caps amounts so that trials × amount stays exactly representable", () => {
     expect(normalizeState({ costPerTrial: Number.MAX_SAFE_INTEGER }).costPerTrial).toBe(MAX_AMOUNT);
     expect(normalizeState({ prizes: [{ value: 1e18 }] }).prizes[0].value).toBe(MAX_AMOUNT);
+    // 负数也一样只夹绝对值，不会被拉回 0
+    expect(normalizeState({ costPerTrial: -5 }).costPerTrial).toBe(-5);
+    expect(normalizeState({ costPerTrial: -1e18 }).costPerTrial).toBe(-MAX_AMOUNT);
+    expect(normalizeState({ prizes: [{ value: -1e18 }] }).prizes[0].value).toBe(-MAX_AMOUNT);
     // 上限存在的理由就是这一行：最坏情况的乘积仍要留在安全整数内。
     expect(MAX_TRIALS * MAX_AMOUNT).toBeLessThan(Number.MAX_SAFE_INTEGER);
   });
@@ -123,7 +127,8 @@ describe("normalizeState 的獎品表", () => {
 
     expect(prizes[0]).toEqual({ name: "SSR", probabilityPercent: 0.6, value: 3000 });
     expect(prizes[1].name).toBe("獎品 2");
-    expect(prizes[1].value).toBe(0);
+    // 负的价值是合法输入（抽到反而倒贴），存档读回来要原样保留
+    expect(prizes[1].value).toBe(-10);
     expect(prizes[2].name).toBe("獎品 3");
   });
 

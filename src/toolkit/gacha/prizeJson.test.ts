@@ -101,6 +101,26 @@ describe("parsePrizeImport", () => {
     expect(low.patch.prizes[0].probabilityPercent).toBe(MIN_PROBABILITY_PERCENT);
   });
 
+  it("keeps a negative value and a negative cost as they are", () => {
+    const { patch, warnings } = expectOk(
+      parsePrizeImport(
+        '{"prizes":[{"name":"a","probabilityPercent":1,"value":-30}],"costPerTrial":-5}',
+      ),
+    );
+    expect(patch.prizes[0].value).toBe(-30);
+    expect(patch.costPerTrial).toBe(-5);
+    expect(warnings).toEqual([]);
+  });
+
+  it("does not warn when a decimal table adds up to exactly 100%", () => {
+    const { warnings } = expectOk(
+      parsePrizeImport(
+        '{"prizes":[{"name":"a","probabilityPercent":0.6},{"name":"b","probabilityPercent":5.1},{"name":"c","probabilityPercent":94.3}]}',
+      ),
+    );
+    expect(warnings).toEqual([]);
+  });
+
   it("warns when the rows add up to more than certainty", () => {
     const { warnings } = expectOk(
       parsePrizeImport(
