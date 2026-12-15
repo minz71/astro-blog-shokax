@@ -135,3 +135,13 @@
   background-image: linear-gradient(to right, var(--color-pink) 0, var(--color-orange) 100%);
   box-shadow: 0 0 0.75rem var(--color-pink-a3);
 }
+
+/* ===== 减少动态 ===== */
+/* 捲动时导航列直接显示/隐藏，下拉选单只淡入 */
+:root[data-motion="reduce"] #nav {
+  transition: none;
+}
+
+:root[data-motion="reduce"] .nav-dropbox {
+  animation-name: motion-fade-in;
+}

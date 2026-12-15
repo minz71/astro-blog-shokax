@@ -298,7 +298,20 @@
     "goToComments": "Go to comments",
     "togglePlayer": "Show or hide player",
     "playPause": "Play or pause",
-    "toggleSidebar": "Toggle sidebar"
+    "toggleSidebar": "Toggle sidebar",
+    "settings": "Display settings"
+  },
+  "settings": {
+    "title": "Display settings",
+    "close": "Close",
+    "motion": "Animations",
+    "motionFollowSystem": "Following system setting (reduce motion is {{state}})",
+    "motionSystemOn": "on",
+    "motionSystemOff": "off",
+    "motionManual": "Set manually, not following system",
+    "motionReset": "Follow system again",
+    "clickEffect": "Click heart effect",
+    "clickEffectHint": "Hidden while animations are off"
   },
   "credits": {
     "title": "Image Credits",

@@ -179,6 +179,11 @@ const msgNoScript = t("random.noScript");
     }
   }
 
+  /* 减少动态：转圈改成缓慢明暗 */
+  :global(:root[data-motion="reduce"]) .icon-spin {
+    animation: motion-pulse 1.6s ease-in-out infinite;
+  }
+
   .msg {
     margin: 0;
     font-size: 1rem;

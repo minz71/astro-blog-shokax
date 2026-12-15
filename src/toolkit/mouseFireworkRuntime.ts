@@ -1,5 +1,12 @@
 import firework from "mouse-firework";
 
+import {
+  isClickEffectEnabled,
+  markClickEffectAvailable,
+  onClickEffectChange,
+} from "./ui/clickEffect";
+import { onMotionChange, prefersReducedMotion } from "./ui/motion";
+
 export interface MouseFireworkRuntimeOptions {
   colors: string[];
   count: number;
@@ -9,6 +16,7 @@ export interface MouseFireworkRuntimeOptions {
 declare global {
   interface Window {
     shokaxHeartFireworkCleanup?: () => void;
+    shokaxHeartFireworkUnsubscribe?: () => void;
   }
 }
 
@@ -106,14 +114,35 @@ function markFireworkCanvas(): void {
   if (canvas) canvas.dataset.clickHeart = "true";
 }
 
+function stopFirework(): void {
+  window.shokaxHeartFireworkCleanup?.();
+  delete window.shokaxHeartFireworkCleanup;
+}
+
 export function init(options: MouseFireworkRuntimeOptions): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;
 
-  window.shokaxHeartFireworkCleanup?.();
-  delete window.shokaxHeartFireworkCleanup;
+  // 让「显示设置」知道本站有点击特效，才显示它的开关
+  markClickEffectAvailable(window);
 
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // 动画效果关闭、或使用者单独关掉点击特效时都不挂；任一开关切换就即时重来，不必重新整理
+  const sync = () => {
+    stopFirework();
+    if (!prefersReducedMotion() && isClickEffectEnabled()) startFirework(options);
+  };
 
+  window.shokaxHeartFireworkUnsubscribe?.();
+  const stopMotionSync = onMotionChange(sync);
+  const stopClickEffectSync = onClickEffectChange(sync);
+  window.shokaxHeartFireworkUnsubscribe = () => {
+    stopMotionSync();
+    stopClickEffectSync();
+  };
+
+  sync();
+}
+
+function startFirework(options: MouseFireworkRuntimeOptions): void {
   firework.registerEntity(HEART_ENTITY_NAME, HeartEntity);
 
   const count = Math.max(1, Math.round(options.count));

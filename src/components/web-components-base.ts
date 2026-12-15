@@ -5,6 +5,8 @@
  * - 首次连接时挂载 open shadow DOM（子类提供 markup + 样式）
  * - 自动桥接 <slot> 的 slotchange（light DOM 内容变化 → onSlotChange）
  * - 可选主题观察（html[data-theme] 变化 → onThemeChange）
+ * - 动画偏好镜像：减少动态效果时在宿主加 data-reduce-motion 属性。
+ *   shadow 内样式够不到 :root[data-motion]，一律写成 :host([data-reduce-motion]) 选择器
  * - disconnectedCallback 统一清理
  *
  * 子类职责：
@@ -17,8 +19,11 @@
  *   - onThemeChange(isDark)             可选，主题变化回调
  *   - onDetach()                        可选，document 级清理（如移除全局事件）
  */
+import { onMotionChange, prefersReducedMotion } from "@/toolkit/ui/motion";
+
 export abstract class ShadowSlotElement extends HTMLElement {
   private themeObserver: MutationObserver | null = null;
+  private motionRemoveListener: (() => void) | null = null;
   private slotRemoveListener: (() => void) | null = null;
   private inited = false;
 
@@ -43,6 +48,9 @@ export abstract class ShadowSlotElement extends HTMLElement {
   protected onDetach(): void {}
 
   connectedCallback(): void {
+    // 放在 inited 之前：元素被移走再插回时 disconnectedCallback 已取消订阅，要重新挂
+    this.bindMotion();
+
     if (this.inited) {
       return;
     }
@@ -72,11 +80,24 @@ export abstract class ShadowSlotElement extends HTMLElement {
     this.themeObserver = null;
     this.slotRemoveListener?.();
     this.slotRemoveListener = null;
+    this.motionRemoveListener?.();
+    this.motionRemoveListener = null;
     this.onDetach();
   }
 
   protected currentThemeIsDark(): boolean {
     return typeof document !== "undefined" && document.documentElement.dataset.theme === "dark";
+  }
+
+  private bindMotion(): void {
+    if (typeof window === "undefined" || this.motionRemoveListener) {
+      return;
+    }
+
+    this.toggleAttribute("data-reduce-motion", prefersReducedMotion());
+    this.motionRemoveListener = onMotionChange((mode) => {
+      this.toggleAttribute("data-reduce-motion", mode === "reduce");
+    });
   }
 
   private bindSlot(): void {

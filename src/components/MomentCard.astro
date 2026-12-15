@@ -240,4 +240,14 @@ const content = moment.body || "";
       grid-template-columns: 1fr !important;
     }
   }
+
+  /* 减少动态：卡片只淡入，悬停不位移、图片不放大 */
+  :global(:root[data-motion="reduce"]) .moment-card {
+    animation-name: motion-fade-in;
+  }
+
+  :global(:root[data-motion="reduce"]) .moment-card:hover,
+  :global(:root[data-motion="reduce"]) .image-wrapper:hover .moment-image {
+    transform: none;
+  }
 </style>

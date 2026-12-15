@@ -298,7 +298,20 @@
     "goToComments": "前往评论区",
     "togglePlayer": "显示或隐藏播放器",
     "playPause": "播放或暂停",
-    "toggleSidebar": "切换侧栏"
+    "toggleSidebar": "切换侧栏",
+    "settings": "显示设置"
+  },
+  "settings": {
+    "title": "显示设置",
+    "close": "关闭",
+    "motion": "动画效果",
+    "motionFollowSystem": "跟随系统设置（系统目前{{state}}减少动态效果）",
+    "motionSystemOn": "要求",
+    "motionSystemOff": "未要求",
+    "motionManual": "已手动设置，不跟随系统",
+    "motionReset": "改回跟随系统",
+    "clickEffect": "点击爱心特效",
+    "clickEffectHint": "动画效果关闭时不会显示"
   },
   "credits": {
     "title": "图片来源",

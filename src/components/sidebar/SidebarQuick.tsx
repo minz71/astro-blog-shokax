@@ -2,6 +2,7 @@ import { createSignal, onCleanup, onMount } from "solid-js";
 
 import { t } from "@/i18n";
 import type { QuickNavigation } from "./SidebarTypes";
+import { motionScrollBehavior } from "@/toolkit/ui/motion";
 
 interface SidebarQuickProps {
   navigation?: QuickNavigation;
@@ -9,13 +10,13 @@ interface SidebarQuickProps {
 }
 
 const scrollToTop = () => {
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({ top: 0, behavior: motionScrollBehavior() });
 };
 
 const scrollToBottom = () => {
   window.scrollTo({
     top: document.documentElement.scrollHeight,
-    behavior: "smooth",
+    behavior: motionScrollBehavior(),
   });
 };
 

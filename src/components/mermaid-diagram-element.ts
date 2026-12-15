@@ -529,10 +529,10 @@ const MERMAID_CSS = `
     animation: spin 0.8s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) {
-    .spinner { animation: none; }
-    .stage { transition: none; }
-  }
+  /* 减少动态：转圈改成缓慢明暗，载入状态仍看得出来 */
+  :host([data-reduce-motion]) .spinner { animation: pulse 1.6s ease-in-out infinite; }
+  :host([data-reduce-motion]) .stage { transition: none; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
   .error { color: var(--text-color); font-size: 0.9rem; }
   .error-title { margin: 0 0 0.35rem; color: var(--color-red); font-weight: 600; }
   .error-message { margin: 0 0 0.75rem; color: var(--text-color-muted); white-space: pre-wrap; }

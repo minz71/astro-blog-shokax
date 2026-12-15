@@ -1,4 +1,5 @@
 import themeConfig from "@/theme.config";
+import { prefersReducedMotion } from "./motion";
 
 export type ThemeMode = "light" | "dark";
 
@@ -52,10 +53,6 @@ function supportsViewTransitions(doc: Document): boolean {
   return "startViewTransition" in doc;
 }
 
-function prefersReducedMotion(win: Window): boolean {
-  return win.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 function persistTheme(win: Window, theme: ThemeMode) {
   try {
     win.localStorage.setItem(STORAGE_KEY, theme);
@@ -72,7 +69,7 @@ export function toggleThemeWithTransition(
   const next: ThemeMode = current === "dark" ? "light" : "dark";
   persistTheme(win, next);
 
-  if (!supportsViewTransitions(doc) || prefersReducedMotion(win)) {
+  if (!supportsViewTransitions(doc) || prefersReducedMotion(doc, win)) {
     applyTheme(doc, next);
 
     return next;

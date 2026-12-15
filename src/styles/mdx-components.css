@@ -759,3 +759,16 @@ span.label {
     background-position: -2000vw;
   }
 }
+
+/* ===== 减少动态 ===== */
+/* 测验结果、答案与分页切换只淡入；彩虹字的流动停住 */
+:root[data-motion="reduce"] .md .quiz-group .quiz-options > .quiz-option .quiz-result-icon,
+:root[data-motion="reduce"] .md .quiz-group .quiz-item .quiz-state-icon,
+:root[data-motion="reduce"] .md .quiz-group .quiz-item.show .quiz-answer,
+:root[data-motion="reduce"] .md .tabs .tab-item {
+  animation-name: motion-fade-in;
+}
+
+:root[data-motion="reduce"] .md .text.rainbow {
+  animation: none;
+}

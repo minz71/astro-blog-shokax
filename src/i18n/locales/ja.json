@@ -298,7 +298,20 @@
     "goToComments": "コメントへ移動",
     "togglePlayer": "プレイヤーを表示/非表示",
     "playPause": "再生/一時停止",
-    "toggleSidebar": "サイドバーを切替"
+    "toggleSidebar": "サイドバーを切替",
+    "settings": "表示設定"
+  },
+  "settings": {
+    "title": "表示設定",
+    "close": "閉じる",
+    "motion": "アニメーション",
+    "motionFollowSystem": "システム設定に従う（視差効果を減らす：{{state}}）",
+    "motionSystemOn": "オン",
+    "motionSystemOff": "オフ",
+    "motionManual": "手動で設定済み（システム設定には従いません）",
+    "motionReset": "システム設定に戻す",
+    "clickEffect": "クリック時のハート",
+    "clickEffectHint": "アニメーションがオフの間は表示されません"
   },
   "credits": {
     "title": "画像のクレジット",

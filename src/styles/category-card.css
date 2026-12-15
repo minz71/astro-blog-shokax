@@ -314,3 +314,23 @@
     padding: 1rem 1rem 4rem;
   }
 }
+
+/* ===== 减少动态 ===== */
+/* 进场只淡入；翻面、晃动与悬停的立体位移都不做 */
+:root[data-motion="reduce"] .cards .item.show {
+  animation-name: motion-fade-in;
+}
+
+:root[data-motion="reduce"] .cards .cover,
+:root[data-motion="reduce"] .cards .info {
+  transition: none;
+}
+
+:root[data-motion="reduce"] .cards .ribbon a:hover {
+  animation: none;
+}
+
+:root[data-motion="reduce"] .cards .btn,
+:root[data-motion="reduce"] .cards .btn::before {
+  transition: none;
+}

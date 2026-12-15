@@ -11,6 +11,7 @@ import type {
   QuickNavigation,
 } from "@/components/sidebar/SidebarTypes";
 import "@/styles/view-transition.css";
+import "@/styles/motion.css";
 import "@vtbag/element-crossing?url";
 
 import themeConfig from "@/theme.config.ts";
@@ -266,6 +267,21 @@ import HyacineOutlet from "@hyacine/plugin-astro/components/HyacineOutlet.astro"
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width" />
+    {/* 动画偏好要在首次绘制前写进 <html data-motion>，否则进场动画会先跑一轮。
+        逻辑对应 src/toolkit/ui/motion.ts 的 resolveMotion，储存键名两边要一致。 */}
+    <script is:inline>
+      (() => {
+        let stored = null;
+        try {
+          stored = localStorage.getItem("shokax-motion");
+        } catch {}
+        const reduce =
+          stored === "reduce" ||
+          (stored !== "no-preference" &&
+            matchMedia("(prefers-reduced-motion: reduce)").matches);
+        document.documentElement.dataset.motion = reduce ? "reduce" : "no-preference";
+      })();
+    </script>
     {faviconHref && <link rel="icon" type={faviconType} href={faviconHref} />}
     {appleTouchIconHref && <link rel="apple-touch-icon" href={appleTouchIconHref} />}
     <meta name="generator" content={Astro.generator} />
@@ -346,6 +362,10 @@ import HyacineOutlet from "@hyacine/plugin-astro/components/HyacineOutlet.astro"
       <Footer config={footerConfig} {siteName} author={sidebarConfig.author || ""} />
     </div>
     <script>
+      import { initMotion } from "@/toolkit/ui/motion";
+
+      initMotion(document, window);
+
       const initPageComponents = () => {
         if (document.querySelector("code-block")) {
           void import("@/components/initCodeBlock");

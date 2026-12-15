@@ -58,12 +58,12 @@
   }
 }
 
-@media (max-width: 1023px) and (prefers-reduced-motion: reduce) {
-  #sidebar {
+@media (max-width: 1023px) {
+  :root[data-motion="reduce"] #sidebar {
     transition: none;
   }
 
-  .sidebar-overlay {
+  :root[data-motion="reduce"] .sidebar-overlay {
     animation: none;
   }
 }
@@ -574,15 +574,29 @@
   opacity: 1;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .contents .toc-rail-progress,
-  .contents .toc-rail-dot {
-    transition: none;
-  }
+:root[data-motion="reduce"] .contents .toc-rail-progress,
+:root[data-motion="reduce"] .contents .toc-rail-dot {
+  transition: none;
 }
 
 .no-toc {
   color: var(--grey-5);
   text-align: center;
   font-size: 0.875rem;
+}
+
+/* ===== 减少动态 ===== */
+/* 头像不晃、面板与子选单只淡入、社群图示不弹跳 */
+:root[data-motion="reduce"] .author:hover .image {
+  animation: none;
+}
+
+:root[data-motion="reduce"] .panels .panel,
+:root[data-motion="reduce"] .menu .item .submenu {
+  animation-name: motion-fade-in;
+}
+
+:root[data-motion="reduce"] .social .item div,
+:root[data-motion="reduce"] .social .item::before {
+  transition: none;
 }

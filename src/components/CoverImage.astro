@@ -124,15 +124,28 @@ const assetSrc = !isStringSrc ? (src as ImageMetadata) : undefined;
     transform-origin: center;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .cover-item {
-      opacity: 0;
-      animation: none;
-      transform: none;
-    }
+  /* 减少动态：保留换图的淡入淡出，拿掉缓慢放大。
+     只换关键影格，时长与各张错开的 animation-delay 照旧 */
+  :global(:root[data-motion="reduce"]) .cover-item {
+    animation-name: imageFade;
+  }
 
-    .cover-item-primary {
+  @keyframes imageFade {
+    0% {
+      opacity: 0;
+      animation-timing-function: ease-in;
+    }
+    2% {
       opacity: 1;
+    }
+    17% {
+      opacity: 1;
+    }
+    25% {
+      opacity: 0;
+    }
+    100% {
+      opacity: 0;
     }
   }
 

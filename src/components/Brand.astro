@@ -184,4 +184,9 @@ function formatWordCount(count: number): string {
       font-size: 2rem;
     }
   }
+
+  /* 减少动态：标题只淡入，不往下滑 */
+  :global(:root[data-motion="reduce"]) .pjax {
+    animation-name: motion-fade-in;
+  }
 </style>
