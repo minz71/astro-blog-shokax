@@ -1,3 +1,5 @@
+import { onMotionChange, prefersReducedMotion } from "./ui/motion";
+
 export interface SakuraRuntimeOptions {
   count: number;
   xSpeed: number;
@@ -17,6 +19,12 @@ declare global {
 
   interface Window {
     shokaxSakuraBound?: boolean;
+    /** sakura-rain v1.1.0 起提供的控制 API */
+    sakuraRain?: {
+      start: (config?: Window["sakuraConfig"]) => void;
+      stop: () => void;
+      readonly running: boolean;
+    };
     sakuraConfig?: {
       sakura: number;
       xSpeed: number;
@@ -32,10 +40,9 @@ const SAKURA_SCRIPT_ID = "shokax-sakura-script";
 let loadScheduled = false;
 
 const shouldLoadSakura = () => {
-  const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const savesData = navigator.connection?.saveData === true;
 
-  return !prefersReducedMotion && !savesData && document.visibilityState !== "hidden";
+  return !prefersReducedMotion() && !savesData && document.visibilityState !== "hidden";
 };
 
 const startSakura = (options: SakuraRuntimeOptions) => {
@@ -123,4 +130,17 @@ export function init(options: SakuraRuntimeOptions): void {
 
   // 若日后启用 ClientRouter（View Transitions），模块脚本不会重跑，靠这个补上。
   document.addEventListener("astro:page-load", scheduleAfterLoad);
+
+  // 动画开关切换：已载入就用 sakura-rain 的 API 停/启，还没载入就照常排程。
+  // 注意 sakura-rain 自己也读系统的 prefers-reduced-motion，系统要求减少时
+  // 即使手动开启动画，它仍不会播放。
+  onMotionChange((mode) => {
+    if (mode === "reduce") {
+      window.sakuraRain?.stop();
+    } else if (window.sakuraRain) {
+      window.sakuraRain.start(window.sakuraConfig);
+    } else {
+      scheduleAfterLoad();
+    }
+  });
 }

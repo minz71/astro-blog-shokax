@@ -96,4 +96,9 @@
       transform: translate3d(85px, 0, 0);
     }
   }
+
+  /* 减少动态：波浪是无限循环的位移，直接停住 */
+  :global(:root[data-motion="reduce"]) .parallax > :global(use) {
+    animation: none;
+  }
 </style>

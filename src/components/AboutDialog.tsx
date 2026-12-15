@@ -1,6 +1,7 @@
 import { createSignal, For, onMount } from "solid-js";
 
 import { t } from "@/i18n";
+import { motionScrollBehavior } from "@/toolkit/ui/motion";
 
 type Speaker = "bot" | "user";
 
@@ -114,7 +115,7 @@ function AboutDialog(props: AboutDialogProps) {
     });
     viewport()?.scrollTo({
       top: viewport()!.scrollHeight,
-      behavior: "smooth",
+      behavior: motionScrollBehavior(),
     });
   };
 

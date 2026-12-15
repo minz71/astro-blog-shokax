@@ -393,6 +393,14 @@
     opacity: 0;
     pointer-events: none;
   }
+
+  /* 减少动态：猫咪冻结在翻肚躺着的那一格，遮罩本身的淡出保留。
+     不能直接 animation: none——身体的 clip-path 靠动画裁切，拿掉会变成一整圈 */
+  :global(:root[data-motion="reduce"]) .cat,
+  :global(:root[data-motion="reduce"]) .cat * {
+    animation-play-state: paused;
+    animation-delay: -1.6s;
+  }
 </style>
 
 <script>

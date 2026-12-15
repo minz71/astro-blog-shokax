@@ -1,0 +1,52 @@
+/* ============================================================
+   减少动态效果
+   ------------------------------------------------------------
+   生效值在 <html data-motion="reduce | no-preference">，由 Layout.astro 的
+   <head> 脚本与 src/toolkit/ui/motion.ts 维护（跟随系统，或使用者在浮动工具列
+   手动切换）。各元件的减少动态样式一律写成 :root[data-motion="reduce"] 选择器，
+   原则是拿掉位移、缩放、旋转、晃动与无限循环，淡入淡出保留。
+   ============================================================ */
+
+/* 没有 JS 时 <head> 脚本不会跑、属性不存在：系统要求减少就整体收掉，
+   宁可少掉淡入淡出，也不让该停的动画继续跑 */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion]) *,
+  :root:not([data-motion]) *::before,
+  :root:not([data-motion]) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* 供各元件在减少动态时把位移类进场动画换成纯淡入（animation-name 替换即可，
+   时长、缓动与 fill-mode 沿用原本的设定） */
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes motion-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* 旋转的载入指示在减少动态时改成缓慢明暗，载入状态仍看得出来 */
+@keyframes motion-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}

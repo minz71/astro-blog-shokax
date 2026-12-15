@@ -2,6 +2,8 @@ import { createSignal, onCleanup, onMount } from "solid-js";
 
 import { sidebarOpen, toggleSidebar } from "@/stores/sidebarSignal";
 import { currentLocale, getT } from "@/i18n";
+import { motionScrollBehavior } from "@/toolkit/ui/motion";
+import SiteSettingsDialog from "./SiteSettingsDialog";
 
 const t = getT(currentLocale);
 
@@ -11,7 +13,7 @@ const scrollToComments = () => {
     return;
   }
 
-  target.scrollIntoView({ behavior: "smooth", block: "start" });
+  target.scrollIntoView({ behavior: motionScrollBehavior(), block: "start" });
 };
 
 interface FloatingToolbarProps {
@@ -24,6 +26,7 @@ function FloatingToolbar(props: FloatingToolbarProps) {
   const [hasNyxPlayer, setHasNyxPlayer] = createSignal(props.hasNyxPlayer ?? true);
   const [isMobile, setIsMobile] = createSignal(false);
   const [isVisible, setIsVisible] = createSignal(true);
+  const [settingsOpen, setSettingsOpen] = createSignal(false);
 
   const percentLabel = () => `${Math.max(0, Math.round(scrollPercent()))}%`;
 
@@ -111,50 +114,67 @@ function FloatingToolbar(props: FloatingToolbarProps) {
   });
 
   return (
-    <ul class={`floating-toolbar ${isVisible() ? "" : "is-hidden"}`}>
-      <li class="tool top">
-        <button
-          type="button"
-          onclick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-          aria-label={t("toolbar.scrollTop")}
-        >
-          <i class="i-ri-arrow-up-line"></i>
-        </button>
-        <span class="percent">{percentLabel()}</span>
-      </li>
-      {hasComments() && (
+    <>
+      <ul class={`floating-toolbar ${isVisible() ? "" : "is-hidden"}`}>
+        <li class="tool top">
+          <button
+            type="button"
+            onclick={() => window.scrollTo({ top: 0, behavior: motionScrollBehavior() })}
+            aria-label={t("toolbar.scrollTop")}
+          >
+            <i class="i-ri-arrow-up-line"></i>
+          </button>
+          <span class="percent">{percentLabel()}</span>
+        </li>
+        {hasComments() && (
+          <li class="tool">
+            <button type="button" onclick={scrollToComments} aria-label={t("toolbar.goToComments")}>
+              <i class="i-ri-chat-1-line"></i>
+            </button>
+          </li>
+        )}
+        {hasNyxPlayer() && (
+          <>
+            <li class="tool">
+              <button id="nyx-show-btn" type="button" aria-label={t("toolbar.togglePlayer")}>
+                <i class="i-ri-music-2-line"></i>
+              </button>
+            </li>
+            <li class="tool">
+              <button id="nyx-play-btn" type="button" aria-label={t("toolbar.playPause")}>
+                <i class="i-ri-play-circle-line"></i>
+              </button>
+            </li>
+          </>
+        )}
         <li class="tool">
-          <button type="button" onclick={scrollToComments} aria-label={t("toolbar.goToComments")}>
-            <i class="i-ri-chat-1-line"></i>
+          <button
+            type="button"
+            onclick={() => setSettingsOpen(true)}
+            aria-label={t("toolbar.settings")}
+            title={t("toolbar.settings")}
+            aria-haspopup="dialog"
+            aria-expanded={settingsOpen()}
+            class={settingsOpen() ? "active" : ""}
+            data-site-settings
+          >
+            <i class="i-ri-settings-3-line"></i>
           </button>
         </li>
-      )}
-      {hasNyxPlayer() && (
-        <>
-          <li class="tool">
-            <button id="nyx-show-btn" type="button" aria-label={t("toolbar.togglePlayer")}>
-              <i class="i-ri-music-2-line"></i>
-            </button>
-          </li>
-          <li class="tool">
-            <button id="nyx-play-btn" type="button" aria-label={t("toolbar.playPause")}>
-              <i class="i-ri-play-circle-line"></i>
-            </button>
-          </li>
-        </>
-      )}
-      <li class="tool mobile-only">
-        <button
-          type="button"
-          onclick={toggleSidebarOnMobile}
-          aria-label={t("toolbar.toggleSidebar")}
-          aria-pressed={sidebarOpen()}
-          class={sidebarOpen() ? "active" : ""}
-        >
-          <i class="i-ri-layout-right-2-line"></i>
-        </button>
-      </li>
-    </ul>
+        <li class="tool mobile-only">
+          <button
+            type="button"
+            onclick={toggleSidebarOnMobile}
+            aria-label={t("toolbar.toggleSidebar")}
+            aria-pressed={sidebarOpen()}
+            class={sidebarOpen() ? "active" : ""}
+          >
+            <i class="i-ri-layout-right-2-line"></i>
+          </button>
+        </li>
+      </ul>
+      <SiteSettingsDialog open={settingsOpen()} onClose={() => setSettingsOpen(false)} />
+    </>
   );
 }
 

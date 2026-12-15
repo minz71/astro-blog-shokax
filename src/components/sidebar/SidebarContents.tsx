@@ -2,6 +2,7 @@ import { createMemo, createSignal, createUniqueId, For, onCleanup, onMount } fro
 
 import { buildTocRailPath, tocRailCenterY, type TocRailRow } from "@/toolkit/ui/tocRail";
 import type { TocItem } from "./SidebarTypes";
+import { motionScrollBehavior } from "@/toolkit/ui/motion";
 
 interface SidebarContentsProps {
   toc?: TocItem[];
@@ -105,7 +106,7 @@ function SidebarContents(props: SidebarContentsProps) {
           activeRect.top -
           containerRect.top -
           scrollContainer.clientHeight / 4,
-        behavior: "smooth",
+        behavior: motionScrollBehavior(),
       });
     });
   };
@@ -135,7 +136,7 @@ function SidebarContents(props: SidebarContentsProps) {
     if (!target) return;
 
     const scrollTop = target.getBoundingClientRect().top + window.scrollY - HEADING_OFFSET;
-    window.scrollTo({ top: scrollTop, behavior: "smooth" });
+    window.scrollTo({ top: scrollTop, behavior: motionScrollBehavior() });
     activateNavByIndex(index);
   };
 

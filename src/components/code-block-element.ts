@@ -362,4 +362,11 @@ const CODEBLOCK_CSS = `
     from { opacity: 1; transform: scale(1); }
     to { opacity: 0; transform: scale(0.95); }
   }
+  /* 减少动态：收合按钮不上下浮动、悬停不放大；全屏只淡入淡出 */
+  :host([data-reduce-motion]) .collapse-btn { animation: none; transition: none; }
+  :host([data-reduce-motion]) .collapse-btn:hover { transform: translateX(-50%); }
+  :host([data-reduce-motion]) .fullscreen { animation-name: fade-in; }
+  :host([data-reduce-motion]) .exiting { animation-name: fade-out; }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
 `;

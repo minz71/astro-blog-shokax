@@ -298,7 +298,20 @@
     "goToComments": "前往留言區",
     "togglePlayer": "顯示或隱藏播放器",
     "playPause": "播放或暫停",
-    "toggleSidebar": "切換側欄"
+    "toggleSidebar": "切換側欄",
+    "settings": "顯示設定"
+  },
+  "settings": {
+    "title": "顯示設定",
+    "close": "關閉",
+    "motion": "動畫效果",
+    "motionFollowSystem": "跟隨系統設定（系統目前{{state}}減少動態效果）",
+    "motionSystemOn": "要求",
+    "motionSystemOff": "未要求",
+    "motionManual": "已手動設定，不跟隨系統",
+    "motionReset": "改回跟隨系統",
+    "clickEffect": "點擊愛心特效",
+    "clickEffectHint": "動畫效果關閉時不會顯示"
   },
   "credits": {
     "title": "圖片來源",

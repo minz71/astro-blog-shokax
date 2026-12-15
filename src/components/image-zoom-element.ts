@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from "@/toolkit/ui/motion";
 import { ShadowSlotElement } from "./web-components-base";
 import { lockBodyScroll } from "@/toolkit/ui/scrollLock";
 import { currentLocale, getT } from "@/i18n";
@@ -194,9 +195,7 @@ class ImageZoomElement extends ShadowSlotElement {
     }
 
     const closeAnimationMs =
-      typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? 0
-        : CLOSE_ANIMATION_MS;
+      typeof window !== "undefined" && prefersReducedMotion() ? 0 : CLOSE_ANIMATION_MS;
 
     if (closeAnimationMs === 0) {
       this.finalizeClosePreview();
@@ -442,12 +441,19 @@ const IMAGE_ZOOM_SHADOW_CSS = `
     to { opacity: 0; transform: translateY(-6px); }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .image-zoom-close, .image-zoom-nav { transition: none; }
-    .image-zoom-overlay, .image-zoom-overlay.closing,
-    .image-zoom-content, .image-zoom-overlay.closing .image-zoom-content,
-    .image-zoom-caption, .image-zoom-overlay.closing .image-zoom-caption,
-    .image-zoom-nav, .image-zoom-overlay.closing .image-zoom-nav,
-    .image-zoom-overlay.closing .image-zoom-close { animation: none; }
-  }
+  /* 减少动态：开关预览不做缩放与淡出（JS 端关闭也不等动画），按钮悬停不放大 */
+  :host([data-reduce-motion]) .image-zoom-close,
+  :host([data-reduce-motion]) .image-zoom-nav { transition: none; }
+  :host([data-reduce-motion]) .image-zoom-close:hover { transform: none; }
+  :host([data-reduce-motion]) .image-zoom-nav:hover { transform: translateY(-50%); }
+  :host([data-reduce-motion]) .image-zoom-overlay,
+  :host([data-reduce-motion]) .image-zoom-overlay.closing,
+  :host([data-reduce-motion]) .image-zoom-content,
+  :host([data-reduce-motion]) .image-zoom-overlay.closing .image-zoom-content,
+  :host([data-reduce-motion]) .image-zoom-caption,
+  :host([data-reduce-motion]) .image-zoom-overlay.closing .image-zoom-caption,
+  :host([data-reduce-motion]) .image-zoom-nav,
+  :host([data-reduce-motion]) .image-zoom-overlay.closing .image-zoom-nav,
+  :host([data-reduce-motion]) .image-zoom-close,
+  :host([data-reduce-motion]) .image-zoom-overlay.closing .image-zoom-close { animation: none; }
 `;

@@ -23,8 +23,10 @@ image-zoom .image-zoom-trigger:hover {
   transform: translateY(-1px) scale(1.01);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  image-zoom .image-zoom-trigger {
-    transition: none;
-  }
+:root[data-motion="reduce"] image-zoom .image-zoom-trigger {
+  transition: none;
+}
+
+:root[data-motion="reduce"] image-zoom .image-zoom-trigger:hover {
+  transform: none;
 }

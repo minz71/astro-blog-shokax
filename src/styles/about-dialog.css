@@ -387,18 +387,21 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .about-dialog,
-  .message-row,
-  .dialog-header,
-  .dialog-empty,
-  .dialog-end,
-  .fake-input,
-  .options-grid,
-  .option-button,
-  .restart-button,
-  .typing-dot {
-    animation: none;
-    transition: none;
-  }
+/* 减少动态：标题列渐层不流动、讯息不滑入、打字点不跳动（改缓慢明暗），其余只淡入 */
+:root[data-motion="reduce"] .about-dialog .dialog-header {
+  animation: none;
+}
+
+:root[data-motion="reduce"] .about-dialog .message-row,
+:root[data-motion="reduce"] .about-dialog .message-row.is-user,
+:root[data-motion="reduce"] .about-dialog .dialog-empty,
+:root[data-motion="reduce"] .about-dialog .dialog-end,
+:root[data-motion="reduce"] .about-dialog .fake-input,
+:root[data-motion="reduce"] .about-dialog .options-grid,
+:root[data-motion="reduce"] .about-dialog .restart-button {
+  animation-name: motion-fade-in;
+}
+
+:root[data-motion="reduce"] .about-dialog .typing-dot {
+  animation-name: motion-pulse;
 }

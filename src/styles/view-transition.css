@@ -45,9 +45,9 @@
 /* ============================================
    减少动画偏好支持
    ============================================ */
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation: none !important;
-  }
+/* 跨页导航的 @view-transition 无法用选择器开关，仍跟随系统设定（上方 media query）；
+   使用者手动关闭动画时，把过渡本身的动画拿掉 */
+:root[data-motion="reduce"]::view-transition-old(root),
+:root[data-motion="reduce"]::view-transition-new(root) {
+  animation: none !important;
 }

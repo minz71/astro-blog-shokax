@@ -202,3 +202,19 @@
   color: var(--encrypted-text);
   opacity: 0.8;
 }
+
+/* ===== 减少动态 ===== */
+/* 锁头不呼吸缩放、错误不晃动、解密内容只淡入；转圈的载入指示改成缓慢明暗 */
+:root[data-motion="reduce"] .encrypted-lock-icon,
+:root[data-motion="reduce"] .encrypted-error {
+  animation: none;
+}
+
+:root[data-motion="reduce"] .encrypted-content {
+  animation-name: motion-fade-in;
+}
+
+:root[data-motion="reduce"] .encrypted-submit-btn .loading-spinner,
+:root[data-motion="reduce"] .encrypted-decrypting .loading-spinner {
+  animation: motion-pulse 1.6s ease-in-out infinite;
+}

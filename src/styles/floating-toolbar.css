@@ -84,3 +84,159 @@
     display: flex;
   }
 }
+
+/* ============================================================
+   显示设置（SiteSettingsDialog）
+   ============================================================ */
+
+.site-settings {
+  width: min(22rem, calc(100vw - 2rem));
+  /* 全局 reset 把 dialog 的 margin 归零，模态框会贴在左上角；补回置中 */
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--grey-3);
+  border-radius: 0.75rem;
+  background: var(--grey-1);
+  color: var(--text-color);
+  box-shadow: 0 1rem 2.5rem var(--box-bg-shadow);
+}
+
+.site-settings[open] {
+  animation: motion-fade-in 0.18s ease;
+}
+
+.site-settings::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+
+.site-settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  border-bottom: 1px solid var(--grey-3);
+}
+
+.site-settings-header h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.site-settings-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--grey-5);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.site-settings-close:hover,
+.site-settings-close:focus-visible {
+  color: var(--primary-color);
+  background: var(--grey-2);
+}
+
+.site-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem 1rem;
+}
+
+.site-settings-row + .site-settings-row {
+  border-top: 1px solid var(--grey-3);
+}
+
+.site-settings-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.site-settings-label {
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.site-settings-desc {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--grey-5);
+}
+
+.site-settings-link {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--primary-color);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.site-settings-link:hover,
+.site-settings-link:focus-visible {
+  text-decoration: underline;
+}
+
+/* 开关：轨道 + 圆钮，aria-checked 决定状态 */
+.site-settings-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 1.375rem;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--grey-4);
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.site-settings-switch::after {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: oklch(1 0 0);
+  transition: transform 0.2s ease;
+}
+
+.site-settings-switch[aria-checked="true"] {
+  background: var(--primary-color);
+}
+
+.site-settings-switch[aria-checked="true"]::after {
+  transform: translateX(1.125rem);
+}
+
+.site-settings-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.site-settings-switch:focus-visible,
+.site-settings-close:focus-visible,
+.site-settings-link:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+/* 减少动态：开关圆钮直接跳到位 */
+:root[data-motion="reduce"] .site-settings-switch,
+:root[data-motion="reduce"] .site-settings-switch::after {
+  transition: none;
+}

@@ -257,4 +257,14 @@ const lastCategory = post.data.categories?.at(-1);
   .read-more-btn:hover {
     transform: scale(1.05);
   }
+
+  /* 减少动态：卡片只淡入，悬停不位移、不放大 */
+  :global(:root[data-motion="reduce"]) .post-card {
+    animation-name: motion-fade-in;
+  }
+
+  :global(:root[data-motion="reduce"]) .post-card:hover,
+  :global(:root[data-motion="reduce"]) .read-more-btn:hover {
+    transform: none;
+  }
 </style>
