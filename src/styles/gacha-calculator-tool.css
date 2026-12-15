@@ -48,10 +48,8 @@
   animation: gct-appear 0.24s cubic-bezier(0.2, 0, 0.2, 1);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .gct-appear {
-    animation: none;
-  }
+:root[data-motion="reduce"] .gct-appear {
+  animation: none;
 }
 
 /* ── 面板与输入 ───────────────────────────────────────────── */
@@ -912,11 +910,9 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .gct-modal,
-  .gct-modal::backdrop {
-    transition: none;
-  }
+:root[data-motion="reduce"] .gct-modal,
+:root[data-motion="reduce"] .gct-modal::backdrop {
+  transition: none;
 }
 
 .gct-modal-body {
@@ -1710,9 +1706,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .gct-sim-stage *,
-  .gct-sim-stage *::after {
-    animation: none !important;
-  }
+:root[data-motion="reduce"] .gct-sim-stage *,
+:root[data-motion="reduce"] .gct-sim-stage *::after {
+  animation: none !important;
 }

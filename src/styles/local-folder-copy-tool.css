@@ -930,3 +930,18 @@
     max-width: 100%;
   }
 }
+
+/* ───────── 减少动态（跟随 <html data-motion>） ───────── */
+/* 载入转圈改成缓慢明暗；设定区只淡入；空状态的呼吸圈与展开箭头不动 */
+:root[data-motion="reduce"] .lf-search-spin {
+  animation: motion-pulse 1.6s ease-in-out infinite;
+}
+:root[data-motion="reduce"] .lf-settings {
+  animation-name: motion-fade-in;
+}
+:root[data-motion="reduce"] .lf-pulse {
+  animation: none;
+}
+:root[data-motion="reduce"] .lf-acc-trigger > svg {
+  transition: none;
+}

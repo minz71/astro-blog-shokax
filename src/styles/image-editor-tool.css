@@ -727,17 +727,15 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .iet-drop,
-  .iet-btn,
-  .iet-item,
-  .iet-segmented button,
-  .iet-fold > summary::after,
-  .iet-fold::details-content {
-    transition: none;
-  }
+:root[data-motion="reduce"] .iet-drop,
+:root[data-motion="reduce"] .iet-btn,
+:root[data-motion="reduce"] .iet-item,
+:root[data-motion="reduce"] .iet-segmented button,
+:root[data-motion="reduce"] .iet-fold > summary::after,
+:root[data-motion="reduce"] .iet-fold::details-content {
+  transition: none;
+}
 
-  .iet-reveal {
-    animation: none;
-  }
+:root[data-motion="reduce"] .iet-reveal {
+  animation: none;
 }

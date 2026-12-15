@@ -36,6 +36,7 @@ import {
 import type { DistColumns, GachaState } from "@/toolkit/gacha/state";
 
 import GachaSimulator from "./GachaSimulator";
+import { prefersReducedMotion } from "@/toolkit/ui/motion";
 
 /** 分布表固定给 13 列：够看出形状与累积的走势，又不会在 n 很大时把 DOM 塞爆。 */
 const DISTRIBUTION_ROWS = 13;
@@ -572,7 +573,7 @@ export default function GachaCalculatorTool() {
     setState("prizes", (prizes) => [...prizes, createPrize(prizes.length)]);
     // 列多了之后奖品表是一个有高度上限的卷动区，新列会落在可视范围外；
     // Solid 的更新是同步的，这时新列已经在 DOM 里，直接卷到底就看得到。
-    const reduceMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const reduceMotion = prefersReducedMotion();
     prizeRows?.scrollTo({
       top: prizeRows.scrollHeight,
       behavior: reduceMotion ? "auto" : "smooth",

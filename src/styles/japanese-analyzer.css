@@ -116,13 +116,11 @@
 .ja-result-info {
   --ja-collapse-gap: 4px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .ja-collapse,
-  .ja-structure-chevron,
-  .ja-legend-toggle svg,
-  .ja-context-toggle svg {
-    transition: none;
-  }
+:root[data-motion="reduce"] .ja-collapse,
+:root[data-motion="reduce"] .ja-structure-chevron,
+:root[data-motion="reduce"] .ja-legend-toggle svg,
+:root[data-motion="reduce"] .ja-context-toggle svg {
+  transition: none;
 }
 
 /* ───────── Workspace（主區 + 可選的右側助教欄） ───────── */
@@ -769,12 +767,10 @@
   outline: 2px solid var(--color-pink);
   outline-offset: 1px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .ja-tokens > *,
-  .ja-token.ja-tk--target {
-    transition: none;
-    transform: none;
-  }
+:root[data-motion="reduce"] .ja-tokens > *,
+:root[data-motion="reduce"] .ja-token.ja-tk--target {
+  transition: none;
+  transform: none;
 }
 .ja-token-punct {
   align-self: flex-end;
@@ -1065,13 +1061,11 @@
     transform: translateY(6px) scale(0.97);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .ja-modal-overlay,
-  .ja-modal-overlay .ja-modal,
-  .ja-modal-overlay--closing,
-  .ja-modal-overlay--closing .ja-modal {
-    animation-duration: 1ms;
-  }
+:root[data-motion="reduce"] .ja-modal-overlay,
+:root[data-motion="reduce"] .ja-modal-overlay .ja-modal,
+:root[data-motion="reduce"] .ja-modal-overlay--closing,
+:root[data-motion="reduce"] .ja-modal-overlay--closing .ja-modal {
+  animation-duration: 1ms;
 }
 @keyframes jaFade {
   from {
@@ -1744,10 +1738,8 @@ main:has(#ja-analyzer-root .ja-modal-overlay) {
     transform: translateY(-3px);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .ja-tip-body {
-    animation: none;
-  }
+:root[data-motion="reduce"] .ja-tip-body {
+  animation: none;
 }
 .ja-tag {
   padding: 1px 7px;

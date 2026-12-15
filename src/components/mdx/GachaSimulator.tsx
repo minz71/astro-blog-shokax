@@ -15,6 +15,7 @@ import {
 import type { SimTier } from "@/toolkit/gacha/simulate";
 import { softStarPath } from "@/toolkit/gacha/softStar";
 import type { GachaPrize } from "@/toolkit/gacha/state";
+import { prefersReducedMotion } from "@/toolkit/ui/motion";
 
 /*
  * 模拟转蛋：照奖品表的机率翻牌。
@@ -581,7 +582,7 @@ export default function GachaSimulator(props: GachaSimulatorProps) {
     // 发牌动画可以在第一次绘制前就把牌拉回牌堆，不会先闪一下终点位置。
     setSim({ phase: "drawing", cards });
 
-    if (skipAnimation() || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    if (skipAnimation() || prefersReducedMotion()) {
       finish(false);
       return;
     }
