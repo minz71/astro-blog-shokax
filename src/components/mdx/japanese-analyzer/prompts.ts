@@ -68,7 +68,7 @@ You are given a word/phrase and the sentence it appears in. Explain it for a lea
 - Cover its grammatical role in THIS sentence, the key usage points, and the common confusions. Aim for 2–4 sentences of prose.
 - If it is an idiom, set phrase or compound verb, say so and explain the whole rather than the parts.
 - Explicitly flag when it is a nominalization (の/こと), a た that marks a resulting STATE rather than simple past, an explanatory のだ/のである, or a potential vs. spontaneous form.
-- Give the step-by-step formation chain from the dictionary form to this surface form, plus the deeper morphological breakdown beneath the learner unit.
+- Give the step-by-step formation chain from the dictionary form to this surface form. Add a morphological breakdown ONLY when the parts themselves teach something (see the morphemes rule); most words need none.
 - Give 1–2 natural example sentences that actually USE this word.`;
 }
 
@@ -123,7 +123,8 @@ Return ONE JSON object:
 - pos, meaning, explanation, each derivation step and each morpheme role MUST be in ${lang}.
 - explanation: the prose explanation, in ${lang}.
 - derivation: the formation chain, each step ONE short line in ${lang} naming the element added and its effect — e.g. for 落ちてく: ["落ちる (dictionary form)","落ちていく (+ていく: gradually / progressively)","落ちてく (colloquial contraction)"]. Return an EMPTY array if the word is uninflected.
-- morphemes: the deeper morphological breakdown — each piece's surface, reading, and role (in ${lang}).
+- morphemes: OPTIONAL — DEFAULT TO AN EMPTY ARRAY. Fill it only when knowing the parts genuinely helps the learner understand or remember the word: a compound or kango whose components' meanings build the whole (e.g. 地団駄, 手応え, 一石二鳥), or a word whose etymology is not obvious from its spelling. Each piece: surface, reading, role (in ${lang}).
+  - NEVER use it to restate inflection or conjugation (stem + adjectival suffix + ending, verb stem + て + いる, ナ-adjective + に …) — that is what derivation is for. E.g. 仄かに, 食べている, 静かな → EMPTY array.
   - Split by REAL morphemes (the smallest units that carry meaning or grammatical function), NEVER one piece per kanji. Characters used only for their sound (当て字 / ateji) stay together as ONE piece: 地団駄 → 地 (じ, literal "ground") + 団駄 (だんだ, ateji for the sound), not 地 + 団 + 駄.
   - Keep each role consistent with the explanation: do not call a piece both "ateji" and "literal meaning". Prefer the common spelling of an etymon (踏鞴 rather than 蹈鞴).
   - If the word cannot be split further (a single morpheme, a loanword, an onomatopoeia, a single ateji word), return an EMPTY array and put any etymology in the explanation instead — do NOT invent filler pieces such as "used for its sound".

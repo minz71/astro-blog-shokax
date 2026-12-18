@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import React, { type FC } from "react";
-import type { Token, WordDetail } from "./types";
-import { posColor, hasKanji } from "./TokenView";
+import type { Token, ViewPrefs, WordDetail } from "./types";
+import { posColor, RubyStack } from "./TokenView";
 import { IconVolume, IconX } from "./icons";
 
 interface Props {
@@ -9,6 +9,8 @@ interface Props {
   /** 解析結果裡的這個詞：詳解還在載入時先秀詞性與語境釋義，不必空等 */
   token?: Token | null;
   detail: WordDetail | null;
+  /** 工具列的顯示偏好：羅馬音跟著「羅馬音」開關走 */
+  view: ViewPrefs;
   loading: boolean;
   error: string | null;
   onClose: () => void;
@@ -19,6 +21,7 @@ export const WordDetailPanel: FC<Props> = ({
   word,
   token,
   detail,
+  view,
   loading,
   error,
   onClose,
@@ -28,14 +31,13 @@ export const WordDetailPanel: FC<Props> = ({
     <div className="ja-detail">
       <div className="ja-detail-head">
         <div className="ja-detail-word">
-          {detail && hasKanji(detail.word) && detail.reading ? (
-            <ruby>
-              {detail.word}
-              <rt>{detail.reading}</rt>
-            </ruby>
-          ) : (
-            <span>{detail?.word ?? word}</span>
-          )}
+          {/* 讀音逐段對回漢字（仄かに → 仄(ほの)かに），送假名上方不標 */}
+          <RubyStack
+            word={detail?.word ?? word}
+            reading={detail?.reading ?? token?.reading ?? ""}
+            show
+            variant="detail"
+          />
           <button
             className="ja-icon-btn ja-icon-btn--sm"
             type="button"
@@ -69,13 +71,16 @@ export const WordDetailPanel: FC<Props> = ({
       ) : detail ? (
         <div className="ja-detail-body">
           <div className="ja-detail-meta">
-            {detail.romaji ? <span className="ja-chip ja-chip--mono">{detail.romaji}</span> : null}
-            {detail.base && detail.base !== detail.word ? (
-              <span className="ja-chip ja-chip--mono">辭書形 {detail.base}</span>
-            ) : null}
             <span className="ja-chip" style={{ "--tk-color": posColor(detail.pos) }}>
               {detail.pos}
             </span>
+            {view.showRomaji && detail.romaji ? (
+              <span className="ja-detail-aside ja-detail-aside--mono">{detail.romaji}</span>
+            ) : null}
+            {/* 有推導鏈時第一步就是辭書形，這裡不重複 */}
+            {detail.base && detail.base !== detail.word && !detail.derivation?.length ? (
+              <span className="ja-detail-aside">辭書形 {detail.base}</span>
+            ) : null}
           </div>
           {detail.meaning ? <p className="ja-detail-meaning">{detail.meaning}</p> : null}
           {detail.explanation ? <p className="ja-detail-explain">{detail.explanation}</p> : null}

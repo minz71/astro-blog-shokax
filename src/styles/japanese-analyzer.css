@@ -648,8 +648,30 @@
   line-height: 1.45;
   white-space: nowrap;
   color: var(--ja-ink-strong);
-  border-bottom: 2.5px solid color-mix(in oklab, var(--tk-color, var(--ja-border)) 70%, transparent);
+}
+/* 假名逐段對齊：每段是「上假名、下字」的直欄，假名只壓在對應漢字上（見 ruby.ts） */
+.ja-rb-row {
+  display: inline-flex;
+  align-items: flex-end;
+}
+.ja-rb {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+/* 假名比漢字寬時（温／あたた）允許左右各探出半個假名寬、壓到相鄰送假名上方，
+   超出的部分才撐寬這一欄，避免漢字與送假名之間被推出空隙（「温 かい」） */
+.ja-rb-rt {
+  margin-inline: -0.5em;
+  text-align: center;
+}
+.ja-rb-row--flow {
   padding-bottom: 1px;
+  border-bottom: 2.5px solid color-mix(in oklab, var(--tk-color, var(--ja-border)) 70%, transparent);
+}
+.ja-rb-row--flow .ja-rb {
+  gap: 0;
 }
 .ja-token-reading {
   font-size: 11px;
@@ -785,14 +807,22 @@
 .ja-detail {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 1rem 1.1rem;
-  border-radius: var(--ja-radius-sm);
-  background: var(--grey-1);
-  /* 粉紅框呼應被點的那個詞（同轉蛋「目標列」的選取態） */
-  border: 1px solid var(--ja-accent-border);
-  box-shadow: var(--shadow-card-soft);
+  gap: 10px;
+  /* 不另畫框：被點的詞卡本身已有選取態，詳解只用上緣淡線與詞卡分開 */
+  padding: 0.75rem 0 0.25rem;
+  border-top: 1px solid var(--ja-border);
   animation: jaSlide 180ms ease;
+}
+/* 詞性／釋義／解說彼此相關，靠得近；推導、語素、例句是獨立區段，拉開距離 */
+.ja-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ja-derivation,
+.ja-morphemes,
+.ja-examples {
+  margin-top: 12px;
 }
 @keyframes jaSlide {
   from {
@@ -820,15 +850,21 @@
   line-height: 1.2;
   color: var(--ja-ink-strong);
 }
-.ja-detail-word ruby rt {
+.ja-detail-rt {
   font-size: 12px;
-  letter-spacing: 0.2em;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
   color: var(--ja-muted);
+}
+.ja-detail-base {
+  white-space: nowrap;
 }
 .ja-detail-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  align-items: baseline;
+  gap: 6px 12px;
 }
 .ja-chip {
   display: inline-flex;
@@ -839,13 +875,14 @@
   font-weight: 600;
   color: var(--tk-color, var(--ja-muted));
   background: color-mix(in oklab, var(--tk-color, var(--ja-muted)) 12%, transparent);
-  border: 1px solid color-mix(in oklab, var(--tk-color, var(--ja-muted)) 30%, transparent);
 }
-.ja-chip--mono {
-  font-family: var(--ja-mono);
+/* 羅馬音、辭書形這類補充資訊：純文字，不做成膠囊 */
+.ja-detail-aside {
+  font-size: 13px;
   color: var(--ja-muted);
-  background: var(--ja-surface-3);
-  border-color: var(--ja-border);
+}
+.ja-detail-aside--mono {
+  font-family: var(--ja-mono);
 }
 .ja-detail-meaning {
   font-size: 16px;
@@ -860,13 +897,12 @@
 .ja-examples {
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 .ja-example {
-  padding: 10px 12px;
-  border-radius: var(--ja-radius-xs);
-  background: var(--ja-surface);
-  border: 1px solid var(--ja-border);
+  padding: 6px 0;
+}
+.ja-example + .ja-example {
+  border-top: 1px solid var(--ja-border);
 }
 .ja-example-jp {
   display: flex;
@@ -1600,32 +1636,30 @@ main:has(#ja-analyzer-root .ja-modal-overlay) {
 
 /* ───────── Morphemes (word detail layer 2) ───────── */
 
+/* 詳解內各區（活用推導／語素拆解／例句）的小標：淺底小標籤，和內文明確分開 */
 .ja-sub-label {
-  font-size: 11px;
+  display: inline-block;
+  /* 例句區是直向 flex，不設會被撐成整條 */
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--ja-surface-3);
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  /* 區塊小標原本用 --ja-subtle，白底上太淡；至少 muted */
-  color: var(--ja-muted);
-  text-transform: uppercase;
-  margin-bottom: 6px;
-}
-.ja-morphemes {
-  margin-top: 2px;
+  color: var(--ja-ink);
+  margin-bottom: 8px;
 }
 .ja-morpheme-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-direction: column;
+  gap: 4px;
 }
 .ja-morpheme {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 5px;
-  padding: 4px 9px;
-  border-radius: var(--ja-radius-xs);
-  background: var(--ja-surface);
-  border: 1px solid var(--ja-border);
+  gap: 5px 8px;
   font-family: var(--ja-jp);
 }
 .ja-morpheme-surface {
@@ -2035,11 +2069,12 @@ main:has(#ja-analyzer-root .ja-modal-overlay) {
   display: flex;
   flex-direction: column;
   gap: 11px;
-  padding: 0.75rem;
-  /* 句子卡片比照轉蛋的 .gct-stat：細框、小圓角、比分組框實一點的底 */
-  border-radius: var(--ja-radius-sm);
-  background: var(--grey-1);
-  border: 1px solid var(--ja-border);
+  /* 已在分組框（.ja-result）裡，句子不再另畫一層框；多句之間只用 1px 淡線分開 */
+  padding: 0.25rem 0 0.5rem;
+}
+.ja-seg + .ja-seg {
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--ja-border);
 }
 .ja-seg--para {
   margin-top: 10px;
@@ -2421,9 +2456,6 @@ main:has(#ja-analyzer-root .ja-modal-overlay) {
 
 /* ───────── Derivation chain (word detail) ───────── */
 
-.ja-derivation {
-  margin-top: 2px;
-}
 .ja-derivation-chain {
   display: flex;
   flex-wrap: wrap;
@@ -2431,13 +2463,8 @@ main:has(#ja-analyzer-root .ja-modal-overlay) {
   gap: 6px;
 }
 .ja-derivation-step {
-  display: inline-flex;
-  padding: 4px 9px;
-  border-radius: var(--ja-radius-xs);
-  background: var(--ja-surface);
-  border: 1px solid var(--ja-border);
   font-family: var(--ja-jp);
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--ja-ink-strong);
 }
 .ja-derivation-arrow {
@@ -2553,9 +2580,6 @@ main:has(#ja-analyzer-root .ja-modal-overlay) {
   .ja-result {
     padding: 0.6rem 0.65rem 0.75rem;
   }
-  .ja-seg {
-    padding: 0.65rem;
-  }
   .ja-view-toggles {
     width: 100%;
     justify-content: space-between;
@@ -2579,9 +2603,6 @@ main:has(#ja-analyzer-root .ja-modal-overlay) {
     flex-wrap: wrap;
     align-items: baseline;
     gap: 4px 10px;
-  }
-  .ja-detail {
-    padding: 0.85rem 0.9rem;
   }
 }
 

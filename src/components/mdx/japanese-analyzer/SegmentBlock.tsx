@@ -72,6 +72,7 @@ export const SegmentBlock: FC<Props> = ({
             word={sentence.tokens?.[selectedTok]?.word ?? ""}
             token={sentence.tokens?.[selectedTok] ?? null}
             detail={detail}
+            view={view}
             loading={detailLoading}
             error={detailError}
             onClose={onCloseDetail}

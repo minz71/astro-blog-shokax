@@ -3,6 +3,7 @@ import { type FC } from "react";
 import type { Token, ViewPrefs } from "./types";
 import type { TokenSpan } from "./structureLogic";
 import { cardGloss } from "./gloss";
+import { alignRuby } from "./ruby";
 
 // 詞性色以 CSS 自訂屬性傳給樣式（.ja-token 等）。React 的 CSSProperties 不認得自訂屬性，
 // 在這裡宣告一次，各元件的 style 就不必再做型別斷言。
@@ -95,6 +96,40 @@ const inSpan = (s: TokenSpan | null, i: number): boolean => !!s && i >= s.start 
 /** 該詞是否要標假名（只有含漢字、且讀音與表層不同才有意義） */
 const rubyable = (t: Token): boolean => hasKanji(t.word) && !!t.reading && t.reading !== t.word;
 
+/**
+ * 表層字＋假名：逐段排成「上假名、下字」的直欄，假名只壓在對應的漢字上。
+ * 不標假名時也保留一行空白假名位，卡片高度才一致。
+ */
+const RUBY_CLASSES = {
+  chip: { row: "ja-rb-row", rt: "ja-token-reading", base: "ja-token-word" },
+  flow: {
+    row: "ja-rb-row ja-rb-row--flow",
+    rt: "ja-token-flow-reading",
+    base: "ja-token-flow-word",
+  },
+  detail: { row: "ja-rb-row ja-rb-row--detail", rt: "ja-detail-rt", base: "ja-detail-base" },
+} as const;
+
+export const RubyStack: FC<{
+  word: string;
+  reading: string;
+  show: boolean;
+  variant: keyof typeof RUBY_CLASSES;
+}> = ({ word, reading, show, variant }) => {
+  const segs = show ? alignRuby(word, reading) : [{ text: word }];
+  const cls = RUBY_CLASSES[variant];
+  return (
+    <span className={cls.row}>
+      {segs.map((s, i) => (
+        <span key={i} className="ja-rb">
+          <span className={`ja-rb-rt ${cls.rt}`}>{s.rt ?? "\u00a0"}</span>
+          <span className={cls.base}>{s.text}</span>
+        </span>
+      ))}
+    </span>
+  );
+};
+
 export const TokenView: FC<Props> = ({ tokens, view, selected, onSelect, highlight }) => {
   const flow = view.view === "flow";
   const hlOn = !!(highlight?.span || highlight?.target);
@@ -142,8 +177,7 @@ export const TokenView: FC<Props> = ({ tokens, view, selected, onSelect, highlig
               style={{ "--tk-color": color }}
               onClick={() => onSelect(i)}
             >
-              <span className="ja-token-flow-reading">{showRuby ? t.reading : " "}</span>
-              <span className="ja-token-flow-word">{t.word}</span>
+              <RubyStack word={t.word} reading={t.reading} show={showRuby} variant="flow" />
               {showRomaji ? <span className="ja-token-romaji">{t.romaji}</span> : null}
               {tip}
             </button>
@@ -159,8 +193,7 @@ export const TokenView: FC<Props> = ({ tokens, view, selected, onSelect, highlig
             onClick={() => onSelect(i)}
           >
             {label ? <span className="ja-token-pos">{label}</span> : null}
-            <span className="ja-token-reading">{showRuby ? t.reading : " "}</span>
-            <span className="ja-token-word">{t.word}</span>
+            <RubyStack word={t.word} reading={t.reading} show={showRuby} variant="chip" />
             {showRomaji ? <span className="ja-token-romaji">{t.romaji}</span> : null}
             {view.showGloss && gloss ? <span className="ja-token-meaning">{gloss}</span> : null}
             {tip}
