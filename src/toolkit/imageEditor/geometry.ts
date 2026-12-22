@@ -10,12 +10,16 @@ import type { CropHandle, CropRect, EditSpec, ResizeSpec, RotateAngle } from "./
  */
 export const MAX_DIMENSION = 16383;
 
+/** 马赛克格子边长的预设值，原图最长边的百分比。 */
+export const DEFAULT_MOSAIC_BLOCK = 2;
+
 export function createDefaultEdit(): EditSpec {
   return {
     crop: null,
     rotate: 0,
     flipH: false,
     flipV: false,
+    mosaic: { block: DEFAULT_MOSAIC_BLOCK, strokes: [] },
     resize: { mode: "original" },
   };
 }
@@ -107,7 +111,7 @@ export function resolveTargetSize(
  */
 export function rotatedFrameSize(
   natural: { width: number; height: number },
-  edit: EditSpec,
+  edit: Pick<EditSpec, "rotate">,
 ): { width: number; height: number } {
   return rotatedSize(natural.width, natural.height, edit.rotate);
 }
@@ -136,6 +140,7 @@ export function isPristine(edit: EditSpec): boolean {
     edit.rotate === 0 &&
     !edit.flipH &&
     !edit.flipV &&
+    edit.mosaic.strokes.length === 0 &&
     edit.resize.mode === "original"
   );
 }

@@ -61,6 +61,43 @@ async function openSection(page: import("@playwright/test").Page, title: string)
   await expect(fold).toHaveAttribute("open", "");
 }
 
+/**
+ * 卷到画面正中央。scrollIntoViewIfNeeded 可能让画布顶端停在固定的导览列底下，
+ * 之后用座标按下的滑鼠就会按到导览列上。
+ */
+async function centerInView(locator: import("@playwright/test").Locator): Promise<void> {
+  await locator.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+}
+
+/** 接管下载用的 <a>，取回第一个下载按钮的档案内容，数出接近纯白的像素。 */
+async function countWhiteInDownload(page: import("@playwright/test").Page): Promise<number> {
+  return await page.evaluate(async () => {
+    let href: string | null = null;
+    // oxlint-disable-next-line typescript/unbound-method -- 只是取原型方法原样放回，呼叫一律走 el.click()
+    const originalClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      href = this.href;
+    };
+    document.querySelector<HTMLButtonElement>('[data-testid="iet-download"]')?.click();
+    HTMLAnchorElement.prototype.click = originalClick;
+    if (!href) return -1;
+
+    const bitmap = await createImageBitmap(await (await fetch(href)).blob());
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return -1;
+    ctx.drawImage(bitmap, 0, 0);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] > 240 && data[i + 1] > 240 && data[i + 2] > 240) count += 1;
+    }
+    return count;
+  });
+}
+
 test.describe("图片编辑工具", () => {
   // wasm 编码在 CI 的共享 runner 上会比本机慢不少
   test.slow();
@@ -125,7 +162,7 @@ test.describe("图片编辑工具", () => {
 
     // page.mouse.* 用的是 viewport 座标而且不会自动卷动，旋转后画布变高，裁切区
     // 很容易掉到折线以下 —— 先卷进可视范围再量 boundingBox，否则拖曳会落在别的元素上
-    await cropper.scrollIntoViewIfNeeded();
+    await centerInView(cropper);
     const box = await cropper.boundingBox();
     expect(box).not.toBeNull();
     if (!box) return;
@@ -154,7 +191,7 @@ test.describe("图片编辑工具", () => {
     await page.locator('[data-testid="iet-crop-toggle"]').click();
 
     const cropper = page.locator(".iet-cropper");
-    await cropper.scrollIntoViewIfNeeded();
+    await centerInView(cropper);
     const stage = await cropper.boundingBox();
     expect(stage).not.toBeNull();
     if (!stage) return;
@@ -246,7 +283,7 @@ test.describe("图片编辑工具", () => {
     await page.locator(".iet-panel").getByRole("button", { name: "1:1" }).click();
 
     const cropper = page.locator(".iet-cropper");
-    await cropper.scrollIntoViewIfNeeded();
+    await centerInView(cropper);
     const stage = await cropper.boundingBox();
     expect(stage).not.toBeNull();
     if (!stage) return;
@@ -462,6 +499,317 @@ test.describe("图片编辑工具", () => {
     expect(diff?.type).toBe("image/webp");
     expect(diff?.sameSize).toBe(true);
     expect(diff?.maxDelta).toBe(0);
+  });
+
+  test("@regression 裁掉右下角之後，右下角的浮水印仍然在成品裡", async ({ page }) => {
+    await page.goto(TOOLS.imageEditor);
+    await page
+      .locator('[data-testid="iet-file-input"]')
+      .setInputFiles(await makePngFixture(page, 400, 300));
+    await expect(page.locator('[data-testid="iet-list"]')).toContainText("400×300");
+
+    await openSection(page, "浮水印");
+    await page.locator('[data-testid="iet-watermark-mode-text"]').click();
+    await page.locator('[data-testid="iet-watermark-text-input"]').fill("TEST");
+    await page.locator('input[aria-label="不透明度"]').fill("100");
+    await page.locator("#iet-watermark-text-size").fill("20");
+
+    await openSection(page, "旋轉與裁切");
+    await page.locator('[data-testid="iet-crop-toggle"]').click();
+    const cropper = page.locator(".iet-cropper");
+    await centerInView(cropper);
+    const stage = await cropper.boundingBox();
+    expect(stage).not.toBeNull();
+    if (!stage) return;
+    await page.mouse.move(stage.x + stage.width * 0.05, stage.y + stage.height * 0.05);
+    await page.mouse.down();
+    await page.mouse.move(stage.x + stage.width * 0.5, stage.y + stage.height * 0.5, { steps: 8 });
+    await page.mouse.up();
+
+    await page.locator('[data-testid="iet-format-png"]').click();
+    await page.locator('[data-testid="iet-process"]').click();
+    await expect(page.locator('[data-testid="iet-download"]')).toBeVisible({ timeout: 60_000 });
+    expect(await countWhiteInDownload(page)).toBeGreaterThan(20);
+  });
+
+  test("@regression 處理途中改格式不會混進同一批，結果會標示設定已變更", async ({ page }) => {
+    await page.goto(TOOLS.imageEditor);
+    await page
+      .locator('[data-testid="iet-file-input"]')
+      .setInputFiles([
+        await makePngFixture(page, 800, 600, "a.png"),
+        await makePngFixture(page, 800, 600, "b.png"),
+        await makePngFixture(page, 800, 600, "c.png"),
+      ]);
+    const process = page.locator('[data-testid="iet-process"]');
+    await expect(process).toContainText("3 張");
+    await page.locator('[data-testid="iet-format-jpeg"]').click();
+
+    // 两次点击要在同一个任务里完成，不然小图可能在改格式之前就全部做完了
+    await page.evaluate(() => {
+      document.querySelector<HTMLButtonElement>('[data-testid="iet-process"]')?.click();
+      document.querySelector<HTMLButtonElement>('[data-testid="iet-format-webp"]')?.click();
+    });
+
+    const downloads = page.locator('[data-testid="iet-download"]');
+    await expect(downloads).toHaveCount(3, { timeout: 60_000 });
+    await expect(process).toContainText("開始處理");
+    for (const index of [0, 1, 2]) {
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        downloads.nth(index).click(),
+      ]);
+      expect(download.suggestedFilename()).toMatch(/\.jpg$/);
+    }
+
+    // 结果是 JPEG、目前设定是 WebP：要标出来，而且不能被「全部下載」带走
+    const stale = page.locator('[data-testid="iet-stale"]');
+    await expect(stale).toHaveCount(3);
+    await expect(page.getByRole("button", { name: "全部下載" })).toBeDisabled();
+    // 设定改回去，结果就恢复有效
+    await page.locator('[data-testid="iet-format-jpeg"]').click();
+    await expect(stale).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "全部下載" })).toBeEnabled();
+  });
+
+  test("@regression 處理途中可以取消或清空，之後仍能繼續使用", async ({ page }) => {
+    await page.goto(TOOLS.imageEditor);
+    const input = page.locator('[data-testid="iet-file-input"]');
+    const process = page.locator('[data-testid="iet-process"]');
+    const slow = await makePngFixture(page, 2400, 1800, "slow.png");
+    await input.setInputFiles([slow, { ...slow, name: "slow2.png" }]);
+    await expect(process).toContainText("2 張");
+    // PNG 最高强度最慢，才来得及在途中按下按钮
+    await page.locator('[data-testid="iet-format-png"]').click();
+    await page.locator('[data-testid="iet-png-level"]').fill("6");
+
+    await process.click();
+    await page.locator('[data-testid="iet-cancel"]').click();
+    await expect(process).toBeEnabled();
+    await expect(process).toContainText("開始處理（2 張）");
+    await expect(page.locator('[data-testid="iet-cancel"]')).toHaveCount(0);
+
+    await process.click();
+    await expect(process).toContainText("處理中");
+    await page.getByRole("button", { name: "清空" }).click();
+    await expect(page.locator(".iet-item")).toHaveCount(0);
+
+    // 旧版会永远停在「處理中」，按钮再也按不下去
+    await input.setInputFiles(await makePngFixture(page));
+    await expect(process).toBeEnabled();
+    await page.locator('[data-testid="iet-format-webp"]').click();
+    await process.click();
+    await expect(page.locator('[data-testid="iet-download"]')).toBeVisible({ timeout: 60_000 });
+  });
+
+  test("@regression 壓縮對比會顯示實際大小，改設定後自動更新", async ({ page }) => {
+    await page.goto(TOOLS.imageEditor);
+    await page
+      .locator('[data-testid="iet-file-input"]')
+      .setInputFiles(await makePngFixture(page, 1600, 1200));
+    await page.locator('[data-testid="iet-compare-toggle"]').click();
+
+    const size = page.locator('[data-testid="iet-compare-size"]');
+    await expect(size).toContainText("WebP／畫質 80", { timeout: 60_000 });
+    const before = await size.innerText();
+
+    await page.locator('[data-testid="iet-quality"]').fill("20");
+    await expect(size).toContainText("WebP／畫質 20", { timeout: 60_000 });
+    expect(await size.innerText()).not.toBe(before);
+
+    // 试压显示的大小必须就是正式输出的大小，不是估计值
+    const shown = /→\s*([\d.]+ [KM]?B)/.exec(await size.innerText())?.[1];
+    expect(shown).toBeTruthy();
+    await page.locator('[data-testid="iet-process"]').click();
+    await expect(page.locator('[data-testid="iet-download"]')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('[data-testid="iet-list"]')).toContainText(`→ ${shown}`);
+  });
+
+  test("@regression 壓縮對比可以拖分隔線、放大後移動畫面，並與裁切互斥", async ({ page }) => {
+    await page.goto(TOOLS.imageEditor);
+    await page
+      .locator('[data-testid="iet-file-input"]')
+      .setInputFiles(await makePngFixture(page, 1600, 1200));
+    await page.locator('[data-testid="iet-compare-toggle"]').click();
+
+    const handle = page.locator('[data-testid="iet-compare-handle"]');
+    await expect(handle).toBeVisible({ timeout: 60_000 });
+    await expect(handle).toHaveAttribute("aria-valuenow", "50");
+
+    const view = page.locator(".iet-compare-view");
+    await centerInView(view);
+    const box = await view.boundingBox();
+    expect(box).not.toBeNull();
+    if (!box) return;
+    const middle = box.y + box.height / 2;
+    const dragTo = async (from: number, to: number) => {
+      await page.mouse.move(box.x + box.width * from, middle);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * to, middle, { steps: 6 });
+      await page.mouse.up();
+    };
+
+    await dragTo(0.5, 0.25);
+    await expect(handle).toHaveAttribute("aria-valuenow", "25");
+    await handle.press("ArrowRight");
+    await expect(handle).toHaveAttribute("aria-valuenow", "27");
+
+    // 放大后拖分隔线以外的地方是移动画面：分隔线不动，画面内容要变
+    const snapshot = () =>
+      view
+        .locator("canvas")
+        .evaluate((el) => (el instanceof HTMLCanvasElement ? el.toDataURL() : ""));
+    await page.locator('[data-testid="iet-compare-zoom-2"]').click();
+    const fitted = await snapshot();
+    await expect.poll(snapshot).not.toBe("");
+    await dragTo(0.8, 0.5);
+    await expect.poll(snapshot).not.toBe(fitted);
+    await expect(handle).toHaveAttribute("aria-valuenow", "27");
+
+    // 裁切需要完整画面，打开裁切就离开对比
+    await openSection(page, "旋轉與裁切");
+    await page.locator('[data-testid="iet-crop-toggle"]').click();
+    await expect(page.locator('[data-testid="iet-compare"]')).toHaveCount(0);
+    await expect(page.locator(".iet-cropper")).toBeVisible();
+  });
+
+  test("@regression 馬賽克塗過的地方在輸出檔裡真的被遮住，旋轉後仍蓋在同一處", async ({ page }) => {
+    await page.goto(TOOLS.imageEditor);
+    const fixture = await makePngFixture(page, 400, 300);
+    await page.locator('[data-testid="iet-file-input"]').setInputFiles(fixture);
+
+    await openSection(page, "馬賽克");
+    const fold = page.locator(".iet-fold", { hasText: "馬賽克" });
+    await page.locator('[data-testid="iet-mosaic-toggle"]').click();
+    const painter = page.locator('[data-testid="iet-painter"]');
+    await expect(page.locator('[data-testid="iet-list"]')).toContainText("400×300");
+    await centerInView(painter);
+    const box = await painter.boundingBox();
+    expect(box).not.toBeNull();
+    if (!box) return;
+
+    // 在左半边横画一笔：原图座标大约是 x 40-120、y 150
+    await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5, { steps: 6 });
+    await page.mouse.up();
+    await expect(fold.locator("summary")).toContainText("1 筆");
+
+    // 预览正下方要有工具列，手机上才不用卷到面板去复原
+    await expect(page.locator('[data-testid="iet-paint-bar"]')).toBeVisible();
+
+    // 先涂再转：左边的内容会转到上面，马赛克必须跟着过去
+    await openSection(page, "旋轉與裁切");
+    await page.locator(".iet-panel").getByRole("button", { name: "↻ 右轉" }).click();
+    await page.locator('[data-testid="iet-format-png"]').click();
+    await page.locator('[data-testid="iet-process"]').click();
+    await expect(page.locator('[data-testid="iet-download"]')).toBeVisible({ timeout: 60_000 });
+
+    const changed = await page.evaluate(
+      async (sourceUrl) => {
+        let href: string | null = null;
+        // oxlint-disable-next-line typescript/unbound-method -- 只是取原型方法原样放回，呼叫一律走 el.click()
+        const originalClick = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+          href = this.href;
+        };
+        document.querySelector<HTMLButtonElement>('[data-testid="iet-download"]')?.click();
+        HTMLAnchorElement.prototype.click = originalClick;
+        if (!href) return null;
+
+        // 这两个函式会跟着 evaluate 序列化送进页面执行，没办法移到外层
+        // oxlint-disable-next-line unicorn/consistent-function-scoping -- 见上一行说明
+        const load = async (url: string) => createImageBitmap(await (await fetch(url)).blob());
+        // oxlint-disable-next-line unicorn/consistent-function-scoping -- 同上
+        const read = (draw: (ctx: CanvasRenderingContext2D) => void) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 300;
+          canvas.height = 400;
+          const ctx = canvas.getContext("2d", { willReadFrequently: true });
+          if (!ctx) throw new Error("no 2d context");
+          draw(ctx);
+          return ctx.getImageData(0, 0, 300, 400).data;
+        };
+        const output = await load(href);
+        const source = await load(sourceUrl);
+        const actual = read((ctx) => ctx.drawImage(output, 0, 0));
+        const expected = read((ctx) => {
+          ctx.translate(150, 200);
+          ctx.rotate(Math.PI / 2);
+          ctx.drawImage(source, -200, -150);
+        });
+
+        const area = { left: 300, top: 400, right: 0, bottom: 0, count: 0 };
+        for (let y = 0; y < 400; y += 1) {
+          for (let x = 0; x < 300; x += 1) {
+            const at = (y * 300 + x) * 4;
+            const delta = Math.max(
+              Math.abs(actual[at] - expected[at]),
+              Math.abs(actual[at + 1] - expected[at + 1]),
+              Math.abs(actual[at + 2] - expected[at + 2]),
+            );
+            if (delta <= 2) continue;
+            area.left = Math.min(area.left, x);
+            area.right = Math.max(area.right, x);
+            area.top = Math.min(area.top, y);
+            area.bottom = Math.max(area.bottom, y);
+            area.count += 1;
+          }
+        }
+        // 沿着涂过的方向取一条线：每格 8px 一个颜色，80px 里不该超过十来种
+        const colors = new Set<string>();
+        for (let y = 40; y < 120; y += 1) {
+          const at = (y * 300 + 148) * 4;
+          colors.add(`${actual[at]},${actual[at + 1]},${actual[at + 2]}`);
+        }
+        return { ...area, colors: colors.size };
+      },
+      `data:image/png;base64,${fixture.buffer.toString("base64")}`,
+    );
+
+    expect(changed).not.toBeNull();
+    if (!changed) return;
+    expect(changed.count).toBeGreaterThan(500);
+    expect(changed.colors).toBeLessThanOrEqual(12);
+    // 只有涂过的那一块变了，其他地方一个像素都不能动
+    expect(changed.left).toBeGreaterThanOrEqual(125);
+    expect(changed.right).toBeLessThanOrEqual(175);
+    expect(changed.top).toBeGreaterThanOrEqual(15);
+    expect(changed.bottom).toBeLessThanOrEqual(145);
+
+    // 复原之后结果就过期了
+    await page.locator('[data-testid="iet-mosaic-undo"]').click();
+    await expect(fold.locator("summary")).not.toContainText("筆");
+    await expect(page.locator('[data-testid="iet-stale"]')).toHaveCount(1);
+  });
+
+  test("@regression 手機上開始塗抹會捲回預覽，工具列也在畫面內", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(TOOLS.imageEditor);
+    await page
+      .locator('[data-testid="iet-file-input"]')
+      .setInputFiles(await makePngFixture(page, 300, 400));
+    await expect(page.locator('[data-testid="iet-list"]')).toContainText("300×400");
+
+    await openSection(page, "馬賽克");
+    const toggle = page.locator('[data-testid="iet-mosaic-toggle"]');
+    // 把按钮推到画面顶端附近，预览这时已经卷出去了
+    await toggle.evaluate((el) => {
+      window.scrollTo({
+        top: el.getBoundingClientRect().top + window.scrollY - 200,
+        behavior: "instant",
+      });
+    });
+    await expect(page.locator(".iet-stage")).not.toBeInViewport({ ratio: 0.5 });
+    await toggle.click();
+
+    await expect(page.locator('[data-testid="iet-painter"]')).toBeInViewport({ ratio: 0.9 });
+    const bar = page.locator('[data-testid="iet-paint-bar"]');
+    await expect(bar).toBeInViewport({ ratio: 1 });
+
+    await bar.getByRole("button", { name: "完成" }).click();
+    await expect(page.locator('[data-testid="iet-painter"]')).toHaveCount(0);
+    await expect(toggle).toHaveText("開始塗抹");
   });
 
   /** 三张比例各不相同的图，版面差异才量得出来。 */

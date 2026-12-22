@@ -12,11 +12,15 @@ import {
   resolveImageOrigin,
 } from "./watermarkLayout";
 import { computeCollageLayout } from "./collageLayout";
-import type { CollageCell, CollageLayoutResult } from "./collageLayout";
+import { mosaicGrid, mosaicRuns } from "./mosaic";
+import type { CollageCell } from "./collageLayout";
 import type {
   CollageSpec,
   EditSpec,
   ImageWatermarkSpec,
+  JobSource,
+  MosaicSpec,
+  RenderJob,
   TextWatermarkSpec,
   TiledTextWatermarkSpec,
   WatermarkSpec,
@@ -31,11 +35,21 @@ function clampAlpha(value: number): number {
 }
 
 /**
- * 主执行绪的 canvas 绘制管线：解码、旋转/翻转、色彩调整、裁切、缩放。
+ * canvas 绘制管线：解码、旋转/翻转、裁切、缩放、浮水印、拼贴。
  *
- * 全部走浏览器原生实作，不牵涉任何 wasm —— 编码器才是 wasm，住在 codecWorker 里。
- * 这样切的好处是预览可以即时重画（GPU 加速的 drawImage），而重的编码留在 Worker。
+ * 全部走浏览器原生实作，不牵涉任何 wasm。同一份程式码跑在两个地方：
+ * - 预览在主执行绪，画到 DOM 上的 canvas，来源是缩小过的预览用点阵图
+ * - 输出在 codecWorker，画到 OffscreenCanvas，来源是从档案重新解码的原尺寸
+ * 所以这个档案不能假设 `document` 存在。
  */
+
+type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
+type AnyContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+interface Size {
+  width: number;
+  height: number;
+}
 
 /** 浏览器解码。带上 EXIF 方向，手机拍的直式照片才不会躺着。 */
 export async function decodeImageFile(file: Blob): Promise<ImageBitmap> {
@@ -47,30 +61,72 @@ export async function decodeImageFile(file: Blob): Promise<ImageBitmap> {
   }
 }
 
-function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
-  const ctx = canvas.getContext("2d", { alpha: true });
-  if (!ctx) throw new Error("这个浏览器无法建立 canvas 2D 绘图环境");
+/**
+ * 解码并缩成预览用的大小。
+ *
+ * 原尺寸点阵图不留着：一张 12MP 就是 48MB，24 张会吃掉超过 1GB，而预览根本用不到那么
+ * 多像素。输出时由 Worker 从原始档案重新解码。
+ */
+export async function decodePreview(
+  file: Blob,
+  maxSize: number,
+): Promise<{ bitmap: ImageBitmap; naturalWidth: number; naturalHeight: number }> {
+  const full = await decodeImageFile(file);
+  const { width, height } = full;
+  const fit = maxSize / Math.max(width, height);
+  if (fit >= 1) return { bitmap: full, naturalWidth: width, naturalHeight: height };
+  try {
+    const bitmap = await createImageBitmap(full, {
+      resizeWidth: Math.max(1, Math.round(width * fit)),
+      resizeHeight: Math.max(1, Math.round(height * fit)),
+      resizeQuality: "high",
+    });
+    full.close();
+    return { bitmap, naturalWidth: width, naturalHeight: height };
+  } catch {
+    // 缩不动就留原尺寸，只是比较吃记忆体，功能不受影响
+    return { bitmap: full, naturalWidth: width, naturalHeight: height };
+  }
+}
+
+function context2d(canvas: AnyCanvas): AnyContext {
+  // 两个分支长得一样是刻意的：联集型别的 getContext 多载要先收窄才呼叫得了
+  const ctx =
+    "convertToBlob" in canvas
+      ? canvas.getContext("2d", { alpha: true })
+      : canvas.getContext("2d", { alpha: true });
+  if (!ctx) throw new Error("這個瀏覽器無法建立 canvas 2D 繪圖環境");
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   return ctx;
 }
 
-function createCanvas(width: number, height: number): HTMLCanvasElement {
+function createCanvas(width: number, height: number): AnyCanvas {
+  const w = Math.max(1, Math.min(Math.round(width), MAX_DIMENSION));
+  const h = Math.max(1, Math.min(Math.round(height), MAX_DIMENSION));
+  if (typeof document === "undefined") return new OffscreenCanvas(w, h);
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.min(Math.round(width), MAX_DIMENSION));
-  canvas.height = Math.max(1, Math.min(Math.round(height), MAX_DIMENSION));
+  canvas.width = w;
+  canvas.height = h;
   return canvas;
 }
 
+/** 中间用的 canvas 用完立刻归零，不等 GC —— 大图时同时留着两三张就是上百 MB。 */
+function releaseCanvas(source: AnyCanvas | ImageBitmap): void {
+  if ("close" in source) return;
+  source.width = 0;
+  source.height = 0;
+}
+
 /**
- * 把来源图以「旋转 + 翻转 + 色彩调整」后的样子画满整个 canvas。
+ * 把来源图以「旋转 + 翻转」后的样子画满整个 canvas。
  *
  * canvas 的宽高必须已经是旋转后的比例（用 rotatedFrameSize 算），这个函式只负责把
  * 内容铺满，不做裁切也不改变长宽比。预览与输出共用同一段几何，避免两边算出不同结果。
  */
 function drawRotated(
-  ctx: CanvasRenderingContext2D,
-  source: ImageBitmap,
+  ctx: AnyContext,
+  source: AnyCanvas | ImageBitmap,
   edit: EditSpec,
   targetWidth: number,
   targetHeight: number,
@@ -92,8 +148,16 @@ function drawRotated(
   ctx.restore();
 }
 
+/**
+ * Worker 里没有 document，字型回退拿不到页面的语言，中文可能会选到日文或简体的字形。
+ * 支援 ctx.lang 的浏览器就明确指定；不支援的不会走到 Worker（见 canRenderInWorker）。
+ */
+function applyTextLang(ctx: AnyContext, lang: string | undefined): void {
+  if (lang && "lang" in ctx) Reflect.set(ctx, "lang", lang);
+}
+
 function drawTextWatermark(
-  ctx: CanvasRenderingContext2D,
+  ctx: AnyContext,
   spec: TextWatermarkSpec,
   frameWidth: number,
   frameHeight: number,
@@ -116,7 +180,7 @@ function drawTextWatermark(
 }
 
 function drawImageWatermark(
-  ctx: CanvasRenderingContext2D,
+  ctx: AnyContext,
   spec: ImageWatermarkSpec,
   frameWidth: number,
   frameHeight: number,
@@ -137,7 +201,7 @@ function drawImageWatermark(
 
 /** 以固定角度重复铺满整张画面，像证件照那样的满版文字浮水印。 */
 function drawTiledTextWatermark(
-  ctx: CanvasRenderingContext2D,
+  ctx: AnyContext,
   spec: TiledTextWatermarkSpec,
   frameWidth: number,
   frameHeight: number,
@@ -166,99 +230,148 @@ function drawTiledTextWatermark(
 }
 
 /**
- * 浮水印必须画在 `drawRotated` 的 `ctx.restore()` 之后（也就是这个函式里，而不是塞进
- * `drawRotated` 内部）：浮水印不该被使用者对照片做的旋转/翻转/调色一并套用。
+ * 把浮水印盖在画布的某一块区域上，位置与大小都以那块区域为准。
+ *
+ * 必须画在 `drawRotated` 的 `ctx.restore()` 之后：浮水印不该被照片的旋转/翻转一并套用。
+ * 区域就是**裁切后**的画面 —— 以裁切前的整张图为准的话，裁掉右下角时右下角的浮水印
+ * 会整个不见。
  */
 function drawWatermark(
-  ctx: CanvasRenderingContext2D,
+  ctx: AnyContext,
   watermark: WatermarkSpec,
-  frameWidth: number,
-  frameHeight: number,
+  region: { x: number; y: number; width: number; height: number },
 ): void {
+  if (watermark.mode === "none") return;
+  ctx.save();
+  // 滿版文字与超长文字会画出区域外，预览时那里是被裁掉的部分，不能弄脏
+  ctx.beginPath();
+  ctx.rect(region.x, region.y, region.width, region.height);
+  ctx.clip();
+  ctx.translate(region.x, region.y);
+  applyTextLang(ctx, watermark.lang);
   switch (watermark.mode) {
     case "text":
-      drawTextWatermark(ctx, watermark.text, frameWidth, frameHeight);
-      return;
+      drawTextWatermark(ctx, watermark.text, region.width, region.height);
+      break;
     case "image":
-      drawImageWatermark(ctx, watermark.image, frameWidth, frameHeight);
-      return;
-    case "tiledText":
-      drawTiledTextWatermark(ctx, watermark.tiledText, frameWidth, frameHeight);
-      return;
+      drawImageWatermark(ctx, watermark.image, region.width, region.height);
+      break;
     default:
-      return;
+      drawTiledTextWatermark(ctx, watermark.tiledText, region.width, region.height);
   }
+  ctx.restore();
 }
 
 /**
- * 画一整个「画面」：图片本体（旋转/翻转/调色）+ 浮水印。预览与输出的第一段管线都
- * 共用这个函式，两者在裁切/缩放之前的画面（含浮水印）才会完全一致。
+ * 在来源图上盖马赛克。没有笔画时直接回传来源本身。
  *
- * `watermark` 传 null 代表这一次不要盖浮水印——拼贴的个别格子就是这样用的：浮水印
- * 只在最后合成好的整张图上盖一次，不是每格盖一次。
+ * 每一格是先把整张图缩成「一格一个像素」取平均，再放大回来，所以格子里不会留下任何
+ * 原本的细节。格子怎么切由 `natural` 决定，预览用的小图跟输出用的原图会盖在同一处。
  */
-function drawFrame(
-  ctx: CanvasRenderingContext2D,
+function renderMosaic(
   source: ImageBitmap,
-  edit: EditSpec,
-  watermark: WatermarkSpec | null,
-  targetWidth: number,
-  targetHeight: number,
-): void {
-  drawRotated(ctx, source, edit, targetWidth, targetHeight);
-  if (watermark) drawWatermark(ctx, watermark, targetWidth, targetHeight);
+  natural: Size,
+  mosaic: MosaicSpec,
+): AnyCanvas | ImageBitmap {
+  if (mosaic.strokes.length === 0) return source;
+  const { width, height } = source;
+  const canvas = createCanvas(width, height);
+  const ctx = context2d(canvas);
+  ctx.drawImage(source, 0, 0);
+
+  const grid = mosaicGrid(natural, mosaic.block);
+  const averaged = createCanvas(grid.columns, grid.rows);
+  drawDownscaled(source, 0, 0, width, height, averaged);
+
+  ctx.imageSmoothingEnabled = false;
+  for (const run of mosaicRuns(natural, mosaic)) {
+    // 边界取整数像素：落在半个像素上会反锯齿，边缘就会透出底下的内容
+    const left = Math.round((run.start * width) / grid.columns);
+    const right = Math.round((run.end * width) / grid.columns);
+    const top = Math.round((run.row * height) / grid.rows);
+    const bottom = Math.round(((run.row + 1) * height) / grid.rows);
+    // 先清空再画：半透明的平均色直接叠上去，原图会从底下透出来
+    ctx.clearRect(left, top, right - left, bottom - top);
+    ctx.drawImage(
+      averaged,
+      run.start,
+      run.row,
+      run.end - run.start,
+      1,
+      left,
+      top,
+      right - left,
+      bottom - top,
+    );
+  }
+  releaseCanvas(averaged);
+  return canvas;
 }
 
-/** 旋转后（未裁切、未缩放）的完整画面，单图输出与拼贴的每一格都从这里出发。 */
+/**
+ * 盖上马赛克并旋转/翻转后（未裁切、未缩放）的画面。什么都没改时直接回传来源本身，
+ * 省掉一整张原尺寸 canvas。`scale` 只有拼贴预览会用到。
+ */
 function renderStaged(
   source: ImageBitmap,
+  natural: Size,
   edit: EditSpec,
-  watermark: WatermarkSpec | null,
-): HTMLCanvasElement {
-  const frame = rotatedFrameSize({ width: source.width, height: source.height }, edit);
-  const staged = createCanvas(frame.width, frame.height);
-  drawFrame(context2d(staged), source, edit, watermark, staged.width, staged.height);
+  scale = 1,
+): AnyCanvas | ImageBitmap {
+  const base = renderMosaic(source, natural, edit.mosaic);
+  if (edit.rotate === 0 && !edit.flipH && !edit.flipV) return base;
+  const frame = rotatedFrameSize(natural, edit);
+  const staged = createCanvas(frame.width * scale, frame.height * scale);
+  drawRotated(context2d(staged), base, edit, staged.width, staged.height);
+  releaseCanvas(base);
   return staged;
-}
-
-export interface PreviewLayout {
-  /** 预览 canvas 的像素尺寸（已含 devicePixelRatio）。 */
-  width: number;
-  height: number;
-  /** 旋转后、未裁切的画面尺寸，裁切框的座标系就是这个。 */
-  frameWidth: number;
-  frameHeight: number;
 }
 
 /**
  * 画预览。刻意**不套用裁切与缩放**：裁切框由 DOM overlay 叠在上面显示，使用者才能
  * 看到框外被裁掉的部分；缩放只影响输出档，预览维持同样大小以免每次调数值画面跳动。
+ *
+ * `source` 是缩小过的预览图，`natural` 才是原图尺寸，也就是裁切框的座标系。
  */
 export function renderPreview(
   canvas: HTMLCanvasElement,
   source: ImageBitmap,
+  natural: Size,
   edit: EditSpec,
   watermark: WatermarkSpec,
   maxSize: number,
   pixelRatio = 1,
-): PreviewLayout {
-  const frame = rotatedFrameSize({ width: source.width, height: source.height }, edit);
+): void {
+  const frame = rotatedFrameSize(natural, edit);
   const fit = Math.min(1, maxSize / Math.max(frame.width, frame.height));
-  const ratio = Math.max(1, Math.min(pixelRatio, 2));
-  const width = Math.max(1, Math.round(frame.width * fit * ratio));
-  const height = Math.max(1, Math.round(frame.height * fit * ratio));
+  const scale = fit * clampPixelRatio(pixelRatio);
+  const width = Math.max(1, Math.round(frame.width * scale));
+  const height = Math.max(1, Math.round(frame.height * scale));
 
   if (canvas.width !== width) canvas.width = width;
   if (canvas.height !== height) canvas.height = height;
 
-  drawFrame(context2d(canvas), source, edit, watermark, width, height);
+  const ctx = context2d(canvas);
+  const base = renderMosaic(source, natural, edit.mosaic);
+  drawRotated(ctx, base, edit, width, height);
+  releaseCanvas(base);
 
-  return {
-    width,
-    height,
-    frameWidth: frame.width,
-    frameHeight: frame.height,
-  };
+  const crop = edit.crop
+    ? clampCropRect(edit.crop, frame)
+    : { x: 0, y: 0, width: frame.width, height: frame.height };
+  const scaleX = width / frame.width;
+  const scaleY = height / frame.height;
+  drawWatermark(ctx, watermark, {
+    x: crop.x * scaleX,
+    y: crop.y * scaleY,
+    width: crop.width * scaleX,
+    height: crop.height * scaleY,
+  });
+}
+
+/** 预览最多画到 2 倍像素密度，再高看不出差别只是更慢。 */
+export function clampPixelRatio(pixelRatio: number): number {
+  return Math.max(1, Math.min(pixelRatio, 2));
 }
 
 /**
@@ -269,12 +382,12 @@ export function renderPreview(
  * 再做最后一次，画质明显好得多，而且成本只是几次额外的 GPU blit。
  */
 function drawDownscaled(
-  source: HTMLCanvasElement,
+  source: AnyCanvas | ImageBitmap,
   sx: number,
   sy: number,
   sw: number,
   sh: number,
-  target: HTMLCanvasElement,
+  target: AnyCanvas,
 ): void {
   let current = source;
   let cx = sx;
@@ -287,6 +400,7 @@ function drawDownscaled(
     const nextH = Math.max(target.height, Math.floor(ch / 2));
     const step = createCanvas(nextW, nextH);
     context2d(step).drawImage(current, cx, cy, cw, ch, 0, 0, nextW, nextH);
+    if (current !== source) releaseCanvas(current);
     current = step;
     cx = 0;
     cy = 0;
@@ -295,15 +409,11 @@ function drawDownscaled(
   }
 
   context2d(target).drawImage(current, cx, cy, cw, ch, 0, 0, target.width, target.height);
+  if (current !== source) releaseCanvas(current);
 }
 
-/**
- * 跑完整条编辑管线，取出可以直接送进编码器的 RGBA 像素。
- *
- * 回传的 ImageData 底层 buffer 会在 encodeImage 里被 transfer 走，所以每次输出都要
- * 重新呼叫一次，不要重复使用同一份。
- */
-export function extractImageData(
+/** 跑完整条编辑管线（旋转/翻转 → 裁切 → 缩放 → 浮水印），取出可以直接编码的 RGBA 像素。 */
+function renderSingle(
   source: ImageBitmap,
   edit: EditSpec,
   watermark: WatermarkSpec,
@@ -311,10 +421,9 @@ export function extractImageData(
    * 不支援透明的格式（JPEG）要先铺一层底色，否则透明区在丢掉 alpha 之后会变成纯黑。
    * 传 null 代表保留 alpha。
    */
-  flattenBackground: string | null = null,
+  flattenBackground: string | null,
 ): ImageData {
-  // 第一段：以原始解析度画出旋转/翻转/调色后的完整画面 + 浮水印
-  const staged = renderStaged(source, edit, watermark);
+  const staged = renderStaged(source, source, edit);
 
   const crop = edit.crop
     ? clampCropRect(edit.crop, { width: staged.width, height: staged.height })
@@ -322,18 +431,18 @@ export function extractImageData(
 
   const target = resolveTargetSize(crop.width, crop.height, edit.resize);
   const output = createCanvas(target.width, target.height);
+  const ctx = context2d(output);
 
   if (flattenBackground) {
-    const ctx = context2d(output);
     ctx.fillStyle = flattenBackground;
     ctx.fillRect(0, 0, output.width, output.height);
   }
 
-  // 第二段：裁切 + 缩放。只有真的要缩小时才走多段降采样
+  // 只有真的要缩小时才走多段降采样
   if (output.width < crop.width && output.height < crop.height) {
     drawDownscaled(staged, crop.x, crop.y, crop.width, crop.height, output);
   } else {
-    context2d(output).drawImage(
+    ctx.drawImage(
       staged,
       crop.x,
       crop.y,
@@ -345,130 +454,87 @@ export function extractImageData(
       output.height,
     );
   }
+  releaseCanvas(staged);
 
-  return context2d(output).getImageData(0, 0, output.width, output.height);
+  // 浮水印最后才盖：以成品画面定位，字也是在最终解析度上画的，不会跟着照片一起缩糊
+  drawWatermark(ctx, watermark, { x: 0, y: 0, width: output.width, height: output.height });
+
+  const pixels = ctx.getImageData(0, 0, output.width, output.height);
+  releaseCanvas(output);
+  return pixels;
 }
 
 // ── 拼贴 ──────────────────────────────────────────────────────
 
-export interface CollageSource {
+/** 预览用的拼贴来源：缩小过的点阵图 + 原图尺寸。 */
+export interface CollageSource extends Size {
   bitmap: ImageBitmap;
   edit: EditSpec;
 }
 
-/**
- * 一格的内容：编辑后（旋转/翻转/调色）**并且已经把裁切烘进去**的画面。
- *
- * 裁切先烘进去，版面算出来的 source 矩形才能直接套用在这张 canvas 上，不必再跟 crop
- * 偏移做二次换算（少一个容易算错的地方，代价只是没裁切时省不掉的那一次 blit）。
- * 这里刻意不盖浮水印——浮水印是最后盖在整张合成图上的。
- */
-function renderEditedCropped(source: ImageBitmap, edit: EditSpec): HTMLCanvasElement {
-  const staged = renderStaged(source, edit, null);
-  if (!edit.crop) return staged;
-
-  const crop = clampCropRect(edit.crop, { width: staged.width, height: staged.height });
-  if (
-    crop.x === 0 &&
-    crop.y === 0 &&
-    crop.width === staged.width &&
-    crop.height === staged.height
-  ) {
-    return staged;
-  }
-
-  const cropped = createCanvas(crop.width, crop.height);
-  context2d(cropped).drawImage(
-    staged,
-    crop.x,
-    crop.y,
-    crop.width,
-    crop.height,
-    0,
-    0,
-    cropped.width,
-    cropped.height,
-  );
-  return cropped;
-}
-
 /** 版面只看长宽比，所以要餵「旋转 + 裁切之后」的尺寸（缩放交给拼贴自己的输出尺寸）。 */
-function collageSourceSize(source: CollageSource): { width: number; height: number } {
+export function collageSourceSize(source: Size & { edit: EditSpec }): Size {
   return outputSize(
-    { width: source.bitmap.width, height: source.bitmap.height },
+    { width: source.width, height: source.height },
     { ...source.edit, resize: { mode: "original" } },
   );
 }
 
+/**
+ * 画一格。
+ *
+ * `cell.source*` 是以「原图尺寸、旋转并裁切之后」的画面为座标系；`bitmap` 可能是缩小过的
+ * 预览图，所以取样前要先加回裁切偏移，再换算成 bitmap 的实际比例。
+ */
 function drawCollageCell(
-  ctx: CanvasRenderingContext2D,
-  content: HTMLCanvasElement,
+  ctx: AnyContext,
+  bitmap: ImageBitmap,
+  source: Size & { edit: EditSpec },
   cell: CollageCell,
+  quality: "preview" | "output",
 ): void {
-  // 缩超过一半就走多段降采样，理由跟 drawDownscaled 的注释一样
-  if (cell.sourceWidth >= cell.width * 2 && cell.sourceHeight >= cell.height * 2) {
-    const stepped = createCanvas(cell.width, cell.height);
-    drawDownscaled(
-      content,
-      cell.sourceX,
-      cell.sourceY,
-      cell.sourceWidth,
-      cell.sourceHeight,
-      stepped,
-    );
-    ctx.drawImage(stepped, cell.x, cell.y, cell.width, cell.height);
-    return;
-  }
+  const { edit } = source;
+  const frame = rotatedFrameSize(source, edit);
+  const crop = edit.crop ? clampCropRect(edit.crop, frame) : { x: 0, y: 0 };
 
-  ctx.drawImage(
-    content,
-    cell.sourceX,
-    cell.sourceY,
-    cell.sourceWidth,
-    cell.sourceHeight,
-    cell.x,
-    cell.y,
-    cell.width,
-    cell.height,
-  );
+  // 预览只需要格子那么大的画面，没必要先转出一张全尺寸的
+  const available = bitmap.width / source.width;
+  const needed = Math.max(cell.width / cell.sourceWidth, cell.height / cell.sourceHeight);
+  const scale = quality === "preview" ? Math.min(available, needed) : available;
+  const staged = renderStaged(bitmap, source, edit, scale);
+
+  const ratioX = staged.width / frame.width;
+  const ratioY = staged.height / frame.height;
+  const sx = (crop.x + cell.sourceX) * ratioX;
+  const sy = (crop.y + cell.sourceY) * ratioY;
+  const sw = cell.sourceWidth * ratioX;
+  const sh = cell.sourceHeight * ratioY;
+
+  // 缩超过一半就走多段降采样，理由跟 drawDownscaled 的注释一样
+  if (quality === "output" && sw >= cell.width * 2 && sh >= cell.height * 2) {
+    const stepped = createCanvas(cell.width, cell.height);
+    drawDownscaled(staged, sx, sy, sw, sh, stepped);
+    ctx.drawImage(stepped, cell.x, cell.y, cell.width, cell.height);
+    releaseCanvas(stepped);
+  } else {
+    ctx.drawImage(staged, sx, sy, sw, sh, cell.x, cell.y, cell.width, cell.height);
+  }
+  releaseCanvas(staged);
 }
 
-/** 把所有格子合成到指定 canvas 上（canvas 尺寸由版面决定）。 */
-function composeCollageInto(
-  canvas: HTMLCanvasElement,
-  sources: readonly CollageSource[],
-  spec: CollageSpec,
-  watermark: WatermarkSpec | null,
-): CollageLayoutResult {
-  const layout = computeCollageLayout(sources.map(collageSourceSize), spec);
-
-  if (canvas.width !== layout.width) canvas.width = layout.width;
-  if (canvas.height !== layout.height) canvas.height = layout.height;
-
-  const ctx = context2d(canvas);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+function fillCollageBackground(ctx: AnyContext, size: Size, background: string): void {
+  ctx.clearRect(0, 0, size.width, size.height);
   // 间距与 contain 的留白一律铺底色：留着透明的话输出 JPEG 会变成黑块
-  ctx.fillStyle = spec.background;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  for (const cell of layout.cells) {
-    const source = sources[cell.index];
-    if (!source) continue;
-    drawCollageCell(ctx, renderEditedCropped(source.bitmap, source.edit), cell);
-  }
-
-  // 浮水印只盖一次，盖在合成好的整张图上
-  if (watermark) drawWatermark(ctx, watermark, canvas.width, canvas.height);
-
-  return layout;
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, size.width, size.height);
 }
 
 /**
  * 画拼贴预览。
  *
- * 版面先按真实设定算一次（纯数学、几乎不花钱）取得输出比例与 `clamped`，再把
- * `targetSize` 与 `gap` **同比例**缩到预览大小重算一次——只缩 targetSize 不缩 gap 的话，
- * 预览的间距看起来会比成品粗。这样预览就不必为了看一眼而合成一张全解析度大图。
+ * 版面先按真实设定算一次（纯数学、几乎不花钱）取得输出比例，再把 `targetSize` 与 `gap`
+ * **同比例**缩到预览大小重算一次——只缩 targetSize 不缩 gap 的话，预览的间距看起来会比
+ * 成品粗。
  */
 export function renderCollagePreview(
   canvas: HTMLCanvasElement,
@@ -477,34 +543,82 @@ export function renderCollagePreview(
   watermark: WatermarkSpec,
   maxSize: number,
   pixelRatio = 1,
-): { width: number; height: number; clamped: boolean } {
-  const full = computeCollageLayout(sources.map(collageSourceSize), spec);
-  const ratio = Math.max(1, Math.min(pixelRatio, 2));
+): void {
+  const sizes = sources.map(collageSourceSize);
+  const full = computeCollageLayout(sizes, spec);
   const fit = Math.min(1, maxSize / Math.max(full.width, full.height));
-  const scale = fit * ratio;
+  const scale = fit * clampPixelRatio(pixelRatio);
+  const layout = computeCollageLayout(sizes, {
+    ...spec,
+    targetSize: Math.max(1, spec.targetSize * scale),
+    gap: spec.gap * scale,
+  });
 
-  composeCollageInto(
-    canvas,
-    sources,
-    {
-      ...spec,
-      targetSize: Math.max(1, spec.targetSize * scale),
-      gap: spec.gap * scale,
-    },
-    watermark,
-  );
+  if (canvas.width !== layout.width) canvas.width = layout.width;
+  if (canvas.height !== layout.height) canvas.height = layout.height;
 
-  // clamped 报的是真实输出有没有被夹制，不是预览
-  return { width: canvas.width, height: canvas.height, clamped: full.clamped };
+  const ctx = context2d(canvas);
+  fillCollageBackground(ctx, layout, spec.background);
+  for (const cell of layout.cells) {
+    const source = sources[cell.index];
+    if (source) drawCollageCell(ctx, source.bitmap, source, cell, "preview");
+  }
+  // 浮水印只盖一次，盖在合成好的整张图上
+  drawWatermark(ctx, watermark, { x: 0, y: 0, width: canvas.width, height: canvas.height });
 }
 
-/** 跑完拼贴合成，取出可以直接送进编码器的 RGBA 像素。 */
-export function extractCollageImageData(
-  sources: readonly CollageSource[],
+/** 合成拼贴成品。来源逐张解码、画完就关掉，24 张大图也不会同时躺在记忆体里。 */
+async function renderCollage(
+  sources: readonly JobSource[],
   spec: CollageSpec,
   watermark: WatermarkSpec,
-): ImageData {
-  const canvas = createCanvas(1, 1);
-  composeCollageInto(canvas, sources, spec, watermark);
-  return context2d(canvas).getImageData(0, 0, canvas.width, canvas.height);
+): Promise<ImageData> {
+  const layout = computeCollageLayout(sources.map(collageSourceSize), spec);
+  const canvas = createCanvas(layout.width, layout.height);
+  const ctx = context2d(canvas);
+  fillCollageBackground(ctx, layout, spec.background);
+
+  for (const cell of layout.cells) {
+    const source = sources[cell.index];
+    if (!source) continue;
+    const bitmap = await decodeImageFile(source.file);
+    drawCollageCell(ctx, bitmap, source, cell, "output");
+    bitmap.close();
+  }
+
+  drawWatermark(ctx, watermark, { x: 0, y: 0, width: canvas.width, height: canvas.height });
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  releaseCanvas(canvas);
+  return pixels;
+}
+
+// ── 输出工作 ──────────────────────────────────────────────────
+
+/** 从原始档案跑到 RGBA 像素。平常在 Worker 里执行，不支援的浏览器才在主执行绪跑。 */
+export async function renderJob(job: RenderJob): Promise<ImageData> {
+  if (job.kind === "collage") return await renderCollage(job.sources, job.collage, job.watermark);
+  const bitmap = await decodeImageFile(job.source.file);
+  try {
+    return renderSingle(bitmap, job.source.edit, job.watermark, job.flattenBackground);
+  } finally {
+    bitmap.close();
+  }
+}
+
+/**
+ * 这份工作能不能整份丢给 Worker 画。
+ *
+ * 两个条件：OffscreenCanvas 要有 2D 环境（Safari 16.4 之前没有）；有文字浮水印时还要能
+ * 指定 ctx.lang，否则中文字形可能跟预览对不上。
+ */
+export function canRenderInWorker(watermark: WatermarkSpec): boolean {
+  if (typeof OffscreenCanvas === "undefined") return false;
+  try {
+    const ctx = new OffscreenCanvas(1, 1).getContext("2d");
+    if (!ctx) return false;
+    const hasText = watermark.mode === "text" || watermark.mode === "tiledText";
+    return !hasText || "lang" in ctx;
+  } catch {
+    return false;
+  }
 }

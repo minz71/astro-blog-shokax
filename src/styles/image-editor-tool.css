@@ -92,6 +92,13 @@
 
 /* ── 预览 ─────────────────────────────────────────────────── */
 
+.iet-stage-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
 .iet-stage {
   position: relative;
   display: flex;
@@ -99,6 +106,10 @@
   justify-content: center;
   min-height: 14rem;
   padding: 0.75rem;
+}
+
+.iet-stage,
+.iet-compare-view {
   border: var(--iet-border);
   border-radius: var(--iet-radius);
   /* 棋盘格底，让透明区域看得出来是透明而不是白色 */
@@ -145,6 +156,47 @@
 .iet-cropper:focus-visible {
   outline: 2px solid var(--color-pink, #f06);
   outline-offset: 2px;
+}
+
+/* 游标换成跟笔刷一样大的圆圈，涂之前就看得到会盖住多大范围 */
+.iet-painter {
+  overflow: hidden;
+  cursor: none;
+}
+
+.iet-paint-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.iet-paint-bar label {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.iet-paint-bar .iet-slider {
+  min-width: 0;
+}
+
+.iet-paint-bar .iet-btn {
+  flex: 0 0 auto;
+}
+
+.iet-brush {
+  position: absolute;
+  aspect-ratio: 1;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 60%),
+    inset 0 0 0 1px rgb(0 0 0 / 35%);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 
 .iet-crop-box {
@@ -240,6 +292,137 @@
 .iet-stage-empty {
   color: var(--grey-5);
   font-size: 0.85rem;
+}
+
+/* ── 压缩对比 ─────────────────────────────────────────────── */
+
+.iet-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.iet-compare-view {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 切换倍率时检视区大小不变，画面才不会跳 */
+  width: 100%;
+  min-height: 14rem;
+  max-height: 60vh;
+  overflow: hidden;
+  cursor: ew-resize;
+  /* 没放大时直向滑动留给页面卷动，手机上才不会卡在这里 */
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.iet-compare-view.is-pannable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.iet-compare-view.is-pannable:active {
+  cursor: grabbing;
+}
+
+.iet-compare-view canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transition: opacity 0.16s ease;
+}
+
+.iet-compare-view.is-outdated canvas {
+  opacity: 0.6;
+}
+
+.iet-compare-tag {
+  position: absolute;
+  top: 0.6rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 0.3rem;
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+
+.iet-compare-tag.is-before {
+  left: 0.6rem;
+}
+
+.iet-compare-tag.is-after {
+  right: 0.6rem;
+}
+
+.iet-compare-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2.25rem;
+  margin-left: -1.125rem;
+  cursor: ew-resize;
+  outline: none;
+}
+
+.iet-compare-handle::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 35%);
+}
+
+.iet-compare-handle::after {
+  content: "↔";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+  color: #333;
+  font-size: 1rem;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+}
+
+.iet-compare-handle:focus-visible::after {
+  outline: 2px solid var(--color-pink);
+  outline-offset: 2px;
+}
+
+.iet-compare-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.iet-compare-bar .iet-segmented {
+  flex: 0 0 auto;
+  grid-template-columns: repeat(3, 4rem);
+}
+
+.iet-compare .iet-compare-size {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+  margin: 0;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── 控制面板 ─────────────────────────────────────────────── */
@@ -529,13 +712,25 @@
 
 /* ── 档案清单 ─────────────────────────────────────────────── */
 
-.iet-list {
+/*
+ * 工具挂在文章 .md 里：文章的 `.md ul` 边距与 `.md ul > li::before` 圆点特异性更高，
+ * 选择器要写得比它们重才盖得过（做法同 dual-invest-tool.css）。
+ */
+.iet ul.iet-list {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
   margin: 0;
   padding: 0 1rem 1rem;
   list-style: none;
+}
+
+.iet ul.iet-list > li.iet-list-item {
+  margin: 0;
+}
+
+.iet ul.iet-list > li.iet-list-item:not(.quiz-option)::before {
+  content: none;
 }
 
 .iet-item {
@@ -614,6 +809,11 @@
   color: var(--text-color);
 }
 
+.iet-badge.is-stale {
+  background: color-mix(in srgb, var(--color-orange) 20%, transparent);
+  color: var(--text-color);
+}
+
 .iet-item-actions {
   display: flex;
   align-items: center;
@@ -667,7 +867,8 @@
   }
 
   /* 预览吃掉整个萤幕高度的话，下面的设定与清单就要卷很久才看得到 */
-  .iet-canvas {
+  .iet-canvas,
+  .iet-compare-view {
     max-height: 50vh;
   }
 }
@@ -677,6 +878,11 @@
   .iet-segmented {
     grid-auto-flow: row;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .iet-compare-bar .iet-segmented {
+    flex: 1 1 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   /* ↑ ↓ 下載 ✕ 四颗按钮跟档名抢同一行，档名会被压到只剩几个字 —— 让按钮自己占一行 */
@@ -731,6 +937,7 @@
 :root[data-motion="reduce"] .iet-btn,
 :root[data-motion="reduce"] .iet-item,
 :root[data-motion="reduce"] .iet-segmented button,
+:root[data-motion="reduce"] .iet-compare-view canvas,
 :root[data-motion="reduce"] .iet-fold > summary::after,
 :root[data-motion="reduce"] .iet-fold::details-content {
   transition: none;

@@ -30,12 +30,29 @@ export type ResizeSpec =
   | { mode: "width"; width: number }
   | { mode: "longestEdge"; edge: number };
 
+/** 马赛克画笔的一笔。建立之后不再修改，所以 `id` 就足以代表内容。 */
+export interface MosaicStroke {
+  id: number;
+  /** 笔刷半径，原图像素。 */
+  radius: number;
+  /** 攤平的原图座标 [x0, y0, x1, y1, …]。 */
+  points: ArrayLike<number>;
+}
+
+export interface MosaicSpec {
+  /** 格子边长，原图最长边的百分比。 */
+  block: number;
+  strokes: MosaicStroke[];
+}
+
 /** 一张图的完整编辑描述。UI 只改这个物件，输出流程再据此重放。 */
 export interface EditSpec {
   crop: CropRect | null;
   rotate: RotateAngle;
   flipH: boolean;
   flipV: boolean;
+  /** 盖在原图上，早于旋转/翻转/裁切。 */
+  mosaic: MosaicSpec;
   resize: ResizeSpec;
 }
 
@@ -90,6 +107,8 @@ export interface TiledTextWatermarkSpec {
 /** 整批共用一份浮水印设定，跟 `EditSpec`（逐张）不同层级。 */
 export interface WatermarkSpec {
   mode: WatermarkMode;
+  /** 画文字时的字型语言（BCP 47）。Worker 里没有 document 可以继承，要明确带过去。 */
+  lang?: string;
   text: TextWatermarkSpec;
   image: ImageWatermarkSpec;
   tiledText: TiledTextWatermarkSpec;
@@ -136,8 +155,36 @@ export interface CodecOptionsMap {
 
 export type CodecOptions = CodecOptionsMap[OutputFormat];
 
+/** 一张待输出的原图。`width`／`height` 是解码后的原始尺寸，拼贴要靠它先算版面。 */
+export interface JobSource {
+  file: Blob;
+  width: number;
+  height: number;
+  edit: EditSpec;
+}
+
+/** 一份输出工作：从原始档案到像素需要的所有资讯。必须能被 structured clone。 */
+export type RenderJob =
+  | {
+      kind: "single";
+      source: JobSource;
+      watermark: WatermarkSpec;
+      flattenBackground: string | null;
+    }
+  | {
+      kind: "collage";
+      sources: JobSource[];
+      collage: CollageSpec;
+      watermark: WatermarkSpec;
+    };
+
+/** 编码器的输入：交给 Worker 自己画，或是主执行绪已经画好的 RGBA8 像素（transfer）。 */
+export type EncodeInput =
+  | { kind: "job"; job: RenderJob }
+  | { kind: "pixels"; width: number; height: number; buffer: ArrayBuffer };
+
 /**
- * 主执行绪 → Worker：已经套好编辑、摊平成 RGBA 的像素资料。
+ * 主执行绪 → Worker。
  *
  * 刻意做成以 format 为判别子的联集，Worker 里 switch (request.format) 之后
  * request.options 会自动收敛到该格式的参数型别，不需要任何 type assertion。
@@ -147,15 +194,22 @@ export type EncodeRequest = {
     id: number;
     format: F;
     options: CodecOptionsMap[F];
-    width: number;
-    height: number;
-    /** RGBA8 像素，转移（transfer）而非复制。 */
-    buffer: ArrayBuffer;
+    input: EncodeInput;
+    /** 连同编码前的画面一起回传，压缩对比用。 */
+    keepSource?: boolean;
   };
 }[OutputFormat];
 
+export interface EncodedImage {
+  buffer: ArrayBuffer;
+  width: number;
+  height: number;
+  /** 编码前的画面，只有要求 keepSource 时才有。拿到的人负责 close()。 */
+  source?: ImageBitmap;
+}
+
 export type EncodeResponse =
-  | { id: number; ok: true; buffer: ArrayBuffer }
+  | ({ id: number; ok: true } & EncodedImage)
   | { id: number; ok: false; error: string };
 
 /** 一张待处理图片在 UI 中的状态。 */

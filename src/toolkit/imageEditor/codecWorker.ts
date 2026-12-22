@@ -3,21 +3,20 @@
 /**
  * 图片编码 Worker。
  *
- * 职责刻意收得很窄：**只做编码**。解码与所有编辑（裁切、旋转、翻转、缩放、色彩
- * 调整）都在主执行绪用 createImageBitmap + canvas 完成，Worker 收到的已经是摊平的
- * RGBA 像素。这样做的理由有三个：
+ * 收到原始档案与编辑设定，解码、绘制、编码都在这里做完，主执行绪只负责预览。
  *
- * 1. 解码走浏览器原生实作，不必再多载 mozjpeg_dec / webp_dec / avif_dec 三份 wasm
- *    （光 avif_dec 就 1.1MB），下载量直接砍掉一半以上。
- * 2. 编码是唯一真正吃 CPU 的步骤（AVIF 单执行绪可以跑好几秒），放在 Worker 才不会
- *    卡住主执行绪的互动 —— 这是 INP / TBT 的关键。
- * 3. 像素资料以 transfer 移交，零复制。
+ * 1. 解码走浏览器原生 createImageBitmap，不必再多载 mozjpeg_dec / webp_dec / avif_dec
+ *    三份 wasm（光 avif_dec 就 1.1MB），下载量直接砍掉一半以上。
+ * 2. 大图的绘制与 getImageData 一张就要 100-200ms，留在主执行绪会让画面一顿一顿的。
+ * 3. OffscreenCanvas 用不了的浏览器，主执行绪会先画好再把像素 transfer 过来，
+ *    这里就只做编码。
  *
  * 每个 codec 都是「用到才 import」：动态 import 只在使用者真的选了那个格式并按下
  * 输出时才发生，因此岛屿的初始 chunk 里完全没有 wasm glue。
  */
 
-import type { CodecOptionsMap, EncodeRequest, EncodeResponse } from "./types";
+import { renderJob } from "./render";
+import type { CodecOptionsMap, EncodeInput, EncodeRequest, EncodeResponse } from "./types";
 
 /*
  * 各编码器的延迟载入。刻意写成四个独立的模组层变数而不是一张 Map：这样每个
@@ -98,7 +97,7 @@ async function encode(request: EncodeRequest, data: ImageData): Promise<ArrayBuf
     case "avif": {
       const avif = await loadAvif();
       const output = avif.encode(data, request.options);
-      if (!output) throw new Error("AVIF 编码失败");
+      if (!output) throw new Error("AVIF 編碼失敗");
       return toArrayBuffer(output);
     }
     case "png": {
@@ -111,13 +110,18 @@ async function encode(request: EncodeRequest, data: ImageData): Promise<ArrayBuf
         false,
         true,
       );
-      if (optimised.byteLength === 0) throw new Error("PNG 编码失败");
+      if (optimised.byteLength === 0) throw new Error("PNG 編碼失敗");
       return toArrayBuffer(optimised);
     }
     default:
       // EncodeRequest 是判别联集，正常情况到不了这里；留着是为了挡住手刻的 postMessage
-      throw new Error("未支援的输出格式");
+      throw new Error("未支援的輸出格式");
   }
+}
+
+async function toPixels(input: EncodeInput): Promise<ImageData> {
+  if (input.kind === "job") return await renderJob(input.job);
+  return new ImageData(new Uint8ClampedArray(input.buffer), input.width, input.height);
 }
 
 function post(message: EncodeResponse, transfer: Transferable[] = []): void {
@@ -130,13 +134,14 @@ self.addEventListener("message", (event: MessageEvent<EncodeRequest>) => {
 
   void (async () => {
     try {
-      const imageData = new ImageData(
-        new Uint8ClampedArray(request.buffer),
-        request.width,
-        request.height,
+      const pixels = await toPixels(request.input);
+      const { width, height } = pixels;
+      const source = request.keepSource ? await createImageBitmap(pixels) : undefined;
+      const buffer = await encode(request, pixels);
+      post(
+        { id: request.id, ok: true, buffer, width, height, source },
+        source ? [buffer, source] : [buffer],
       );
-      const output = await encode(request, imageData);
-      post({ id: request.id, ok: true, buffer: output }, [output]);
     } catch (error) {
       post({
         id: request.id,
