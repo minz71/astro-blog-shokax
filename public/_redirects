@@ -11,8 +11,8 @@
 /Courses/probability-and-statistics/ /posts/cs/probability-and-statistics/ 301
 /Courses/programming-problems/ /posts/cs/programming-problems/ 301
 /posts/cs/sorting-algorithms/ /posts/cs/algorithms/ 301
-/CS/diskpart/ /posts/tool/diskpart/ 301
-/posts/cs/diskpart/ /posts/tool/diskpart/ 301
+/CS/diskpart/ /posts/software/diskpart/ 301
+/posts/cs/diskpart/ /posts/software/diskpart/ 301
 /DevOps/releaseDockerCache/ /posts/devops/releasedockercache/ 301
 /DevOps/watchtower/ /posts/devops/watchtower/ 301
 /other/mora/ /posts/other/mora/ 301
@@ -23,11 +23,11 @@
 /posts/shokax/shokax插件-移除頂部霧面效果/ /posts/shokax/shokax-remove-top-blur/ 301
 /posts/shokax/shokax插件-點擊愛心效果/ /posts/shokax/shokax-click-heart/ 301
 /posts/shokax/shokax插件-櫻花/ /posts/shokax/shokax-sakura-rain/ 301
-/tool/domainSearch/ /posts/tool/domainsearch/ 301
-/tool/madVR/ /posts/tool/madvr/ 301
-/tool/streamMonitor/ /posts/tool/streammonitor/ 301
-/tool/Uipath/ /posts/tool/uipath/ 301
-/tool/VMware/ /posts/tool/vmware/ 301
+/tool/domainSearch/ /posts/software/domainsearch/ 301
+/tool/madVR/ /posts/software/madvr/ 301
+/tool/streamMonitor/ /posts/software/streammonitor/ 301
+/tool/Uipath/ /posts/software/uipath/ 301
+/tool/VMware/ /posts/software/vmware/ 301
 /posts/tool/local_code_copy/ /tools/local_code_copy/ 301
 
 # 无斜线的旧链接：Workers Static Assets 只在 <path>/index.html 真的存在时才补
@@ -46,8 +46,8 @@
 /Courses/probability-and-statistics /posts/cs/probability-and-statistics/ 301
 /Courses/programming-problems /posts/cs/programming-problems/ 301
 /posts/cs/sorting-algorithms /posts/cs/algorithms/ 301
-/CS/diskpart /posts/tool/diskpart/ 301
-/posts/cs/diskpart /posts/tool/diskpart/ 301
+/CS/diskpart /posts/software/diskpart/ 301
+/posts/cs/diskpart /posts/software/diskpart/ 301
 /DevOps/releaseDockerCache /posts/devops/releasedockercache/ 301
 /DevOps/watchtower /posts/devops/watchtower/ 301
 /other/mora /posts/other/mora/ 301
@@ -58,11 +58,11 @@
 /posts/shokax/shokax插件-移除頂部霧面效果 /posts/shokax/shokax-remove-top-blur/ 301
 /posts/shokax/shokax插件-點擊愛心效果 /posts/shokax/shokax-click-heart/ 301
 /posts/shokax/shokax插件-櫻花 /posts/shokax/shokax-sakura-rain/ 301
-/tool/domainSearch /posts/tool/domainsearch/ 301
-/tool/madVR /posts/tool/madvr/ 301
-/tool/streamMonitor /posts/tool/streammonitor/ 301
-/tool/Uipath /posts/tool/uipath/ 301
-/tool/VMware /posts/tool/vmware/ 301
+/tool/domainSearch /posts/software/domainsearch/ 301
+/tool/madVR /posts/software/madvr/ 301
+/tool/streamMonitor /posts/software/streammonitor/ 301
+/tool/Uipath /posts/software/uipath/ 301
+/tool/VMware /posts/software/vmware/ 301
 /posts/tool/local_code_copy /tools/local_code_copy/ 301
 
 # 旧的 /面試題目/<中文標題> 与 /CS/<工具> 方案：GA 的 404 报表证实还有人在撞。
@@ -81,8 +81,8 @@
 /面試題目/OOP /posts/cs/programming-problems/ 301
 /AI/AI-Accelerators/ /posts/ai/accelerators/ 301
 /AI/AI-Accelerators /posts/ai/accelerators/ 301
-/CS/domainSearch/ /posts/tool/domainsearch/ 301
-/CS/domainSearch /posts/tool/domainsearch/ 301
+/CS/domainSearch/ /posts/software/domainsearch/ 301
+/CS/domainSearch /posts/software/domainsearch/ 301
 
 # 同一族但 GA 前 10 名没出现的，先补上（撞不到就不会触发，补了没有代价）
 /面試題目/資料結構/ /posts/cs/data-structures/ 301
@@ -95,14 +95,14 @@
 # /CS/<工具> 依 /CS/diskpart 与 /CS/domainSearch 的先例类推。
 /面試題目/矩陣題目/ /posts/cs/programming-problems/ 301
 /面試題目/矩陣題目 /posts/cs/programming-problems/ 301
-/CS/madVR/ /posts/tool/madvr/ 301
-/CS/madVR /posts/tool/madvr/ 301
-/CS/streamMonitor/ /posts/tool/streammonitor/ 301
-/CS/streamMonitor /posts/tool/streammonitor/ 301
-/CS/Uipath/ /posts/tool/uipath/ 301
-/CS/Uipath /posts/tool/uipath/ 301
-/CS/VMware/ /posts/tool/vmware/ 301
-/CS/VMware /posts/tool/vmware/ 301
+/CS/madVR/ /posts/software/madvr/ 301
+/CS/madVR /posts/software/madvr/ 301
+/CS/streamMonitor/ /posts/software/streammonitor/ 301
+/CS/streamMonitor /posts/software/streammonitor/ 301
+/CS/Uipath/ /posts/software/uipath/ 301
+/CS/Uipath /posts/software/uipath/ 301
+/CS/VMware/ /posts/software/vmware/ 301
+/CS/VMware /posts/software/vmware/ 301
 
 # GA 404 报表第二批（2026-09-10）
 /Courses/sorting-algorithms/ /posts/cs/algorithms/ 301
@@ -193,3 +193,23 @@
 /tags/Parsec%20VDD /tags/parsec-vdd/ 301
 /tags/ShokaX%20Astro/ /tags/shokax-astro/ 301
 /tags/ShokaX%20Astro /tags/shokax-astro/ 301
+
+# 2026-12-30：src/posts/tool 改名为 software，避免与线上工具的 tools 混淆。文章网址与分类页一并搬家。
+/posts/tool/diskpart/ /posts/software/diskpart/ 301
+/posts/tool/diskpart /posts/software/diskpart/ 301
+/posts/tool/domainsearch/ /posts/software/domainsearch/ 301
+/posts/tool/domainsearch /posts/software/domainsearch/ 301
+/posts/tool/madvr/ /posts/software/madvr/ 301
+/posts/tool/madvr /posts/software/madvr/ 301
+/posts/tool/streammonitor/ /posts/software/streammonitor/ 301
+/posts/tool/streammonitor /posts/software/streammonitor/ 301
+/posts/tool/uipath/ /posts/software/uipath/ 301
+/posts/tool/uipath /posts/software/uipath/ 301
+/posts/tool/vmware/ /posts/software/vmware/ 301
+/posts/tool/vmware /posts/software/vmware/ 301
+/posts/tool/windowsui/ /posts/software/windowsui/ 301
+/posts/tool/windowsui /posts/software/windowsui/ 301
+/categories/tool/ /categories/software/ 301
+/categories/tool /categories/software/ 301
+/categories/UiPath/ /categories/software/ 301
+/categories/UiPath /categories/software/ 301

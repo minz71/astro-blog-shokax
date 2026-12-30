@@ -6,7 +6,7 @@ description: "使用 diskpart 指令強制刪除磁碟分割區，解決磁碟�
 tags:
   - "diskpart"
 categories:
-  - "tool"
+  - "software"
 ---
 
 diskpart 是 Windows 的磁碟分割工具。

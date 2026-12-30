@@ -8,7 +8,7 @@ tags:
   - "VMware下載"
   - "虛擬機"
 categories:
-  - "tool"
+  - "software"
 ---
 
 # 介紹
