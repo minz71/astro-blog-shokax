@@ -61,3 +61,78 @@ export function panBy(viewport: Viewport, deltaX: number, deltaY: number): Viewp
 export function toTransform(viewport: Viewport): string {
   return `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})`;
 }
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+/** 卡片窄于这个宽度才启用「可读尺寸」，桌面排版维持整图缩放 */
+export const NARROW_CARD_WIDTH = 480;
+/** 整图缩放后仍不低于这个比例，就视为看得清楚，不必改成拖曳 */
+export const LEGIBLE_FIT_SCALE = 0.65;
+/** 整图塞不下时采用的比例：mermaid 的 16px 文字约为 12px */
+export const READABLE_SCALE = 0.75;
+/** 全屏时小图最多放大到这个比例 */
+export const FULLSCREEN_MAX_SCALE = 1.5;
+
+/**
+ * 文章内的图表宽度（px）。
+ * 返回 null 表示沿用 CSS 的等比缩放；返回数值表示图表会比容器宽，需要左右拖曳。
+ */
+export function inlineDiagramWidth(
+  natural: Size,
+  availableWidth: number,
+  cardWidth: number,
+): number | null {
+  if (natural.width <= 0 || availableWidth <= 0) return null;
+  if (cardWidth >= NARROW_CARD_WIDTH) return null;
+  if (availableWidth / natural.width >= LEGIBLE_FIT_SCALE) return null;
+  return natural.width * READABLE_SCALE;
+}
+
+/** 全屏时的图表宽度（px）：整张放进画面，但不小于可读比例 */
+export function fullscreenDiagramWidth(natural: Size, available: Size): number | null {
+  if (natural.width <= 0 || natural.height <= 0) return null;
+  if (available.width <= 0 || available.height <= 0) return null;
+  const contain = Math.min(
+    available.width / natural.width,
+    available.height / natural.height,
+    FULLSCREEN_MAX_SCALE,
+  );
+  return natural.width * Math.max(contain, READABLE_SCALE);
+}
+
+/** 图表在未缩放时水平居中；比容器宽时靠左对齐 */
+function restingLeft(diagram: Size, container: Size): number {
+  return Math.max(0, (container.width - diagram.width) / 2);
+}
+
+/** 起点 position 在容器内的合法范围：放得下就不出界，放不下就不露出空白 */
+function clampPosition(position: number, size: number, available: number): number {
+  const slack = available - size;
+  return Math.min(Math.max(0, slack), Math.max(Math.min(0, slack), position));
+}
+
+/** 限制平移范围，避免把图表拖出画面找不回来。没有越界时原样返回 */
+export function clampPan(viewport: Viewport, diagram: Size, container: Size): Viewport {
+  const { scale } = viewport;
+  const originLeft = restingLeft(diagram, container) * scale;
+  const x =
+    clampPosition(viewport.x + originLeft, diagram.width * scale, container.width) - originLeft;
+  const y = clampPosition(viewport.y, diagram.height * scale, container.height);
+  if (x === viewport.x && y === viewport.y) return viewport;
+  return { scale, x, y };
+}
+
+/** 左右两侧是否还有画面外的内容，用来显示边缘淡出提示 */
+export function hiddenEdges(
+  viewport: Viewport,
+  diagram: Size,
+  container: Size,
+): { left: boolean; right: boolean } {
+  const left = viewport.x + restingLeft(diagram, container) * viewport.scale;
+  const right = left + diagram.width * viewport.scale;
+  // 1px 容差：避免小数误差让提示闪现
+  return { left: left < -1, right: right > container.width + 1 };
+}

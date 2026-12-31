@@ -35,6 +35,7 @@ export const POSTS = {
   gettingStarted: "/posts/getting-started/",
   encryptedTest: "/posts/encrypted-test/",
   imageZoomTest: "/posts/image-zoom-test/",
+  mermaidDemo: "/posts/mermaid-demo/",
   noteMdxDemo: "/posts/note-mdx-demo/",
   postMigrationTest: "/posts/post-migration-test/",
 } as const;

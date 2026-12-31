@@ -3,7 +3,11 @@ import {
   IDENTITY_VIEWPORT,
   MAX_SCALE,
   MIN_SCALE,
+  clampPan,
   clampScale,
+  fullscreenDiagramWidth,
+  hiddenEdges,
+  inlineDiagramWidth,
   isIdentity,
   panBy,
   toTransform,
@@ -69,5 +73,113 @@ describe("panBy 与 toTransform", () => {
   it("识别初始视口", () => {
     expect(isIdentity(IDENTITY_VIEWPORT)).toBe(true);
     expect(isIdentity({ scale: 1, x: 1, y: 0 })).toBe(false);
+  });
+});
+
+describe("inlineDiagramWidth", () => {
+  const sequence = { width: 980, height: 829 };
+
+  it("窄卡片放不下时改用可读比例", () => {
+    expect(inlineDiagramWidth(sequence, 300, 332)).toBe(735);
+  });
+
+  it("宽卡片维持整图缩放", () => {
+    expect(inlineDiagramWidth(sequence, 650, 682)).toBeNull();
+    expect(inlineDiagramWidth(sequence, 448, 480)).toBeNull();
+  });
+
+  it("整图缩放后仍看得清楚时不改", () => {
+    expect(inlineDiagramWidth({ width: 425, height: 600 }, 300, 332)).toBeNull();
+    expect(inlineDiagramWidth({ width: 200, height: 100 }, 300, 332)).toBeNull();
+  });
+
+  it("尺寸未知时不改", () => {
+    expect(inlineDiagramWidth({ width: 0, height: 0 }, 300, 332)).toBeNull();
+    expect(inlineDiagramWidth(sequence, 0, 0)).toBeNull();
+  });
+});
+
+describe("fullscreenDiagramWidth", () => {
+  it("桌面上宽高都放得进画面", () => {
+    const width = fullscreenDiagramWidth({ width: 980, height: 829 }, { width: 1344, height: 750 });
+    expect(width).toBeCloseTo((980 * 750) / 829, 5);
+  });
+
+  it("手机上不小于可读比例", () => {
+    expect(fullscreenDiagramWidth({ width: 980, height: 829 }, { width: 343, height: 725 })).toBe(
+      735,
+    );
+  });
+
+  it("小图放大有上限", () => {
+    expect(fullscreenDiagramWidth({ width: 200, height: 100 }, { width: 1344, height: 750 })).toBe(
+      300,
+    );
+  });
+
+  it("尺寸未知时不改", () => {
+    expect(fullscreenDiagramWidth({ width: 0, height: 0 }, { width: 100, height: 100 })).toBeNull();
+    expect(fullscreenDiagramWidth({ width: 10, height: 10 }, { width: 0, height: 0 })).toBeNull();
+  });
+});
+
+describe("clampPan", () => {
+  const container = { width: 300, height: 600 };
+  const wide = { width: 735, height: 600 };
+
+  it("比容器宽的图只能拖到两端", () => {
+    expect(clampPan({ scale: 1, x: 50, y: 0 }, wide, container).x).toBe(0);
+    expect(clampPan({ scale: 1, x: -900, y: 0 }, wide, container).x).toBe(-435);
+  });
+
+  it("范围内原样返回", () => {
+    const inside = { scale: 1, x: -200, y: 0 };
+    expect(clampPan(inside, wide, container)).toBe(inside);
+    expect(clampPan(IDENTITY_VIEWPORT, wide, container)).toBe(IDENTITY_VIEWPORT);
+  });
+
+  it("居中的小图留在容器内", () => {
+    const small = { width: 100, height: 50 };
+    expect(clampPan(IDENTITY_VIEWPORT, small, container)).toBe(IDENTITY_VIEWPORT);
+    // 静止位置是 left = 100，左右各能移动 100
+    expect(clampPan({ scale: 1, x: -500, y: -20 }, small, container)).toEqual({
+      scale: 1,
+      x: -100,
+      y: 0,
+    });
+    expect(clampPan({ scale: 1, x: 500, y: 900 }, small, container)).toEqual({
+      scale: 1,
+      x: 100,
+      y: 550,
+    });
+  });
+
+  it("放大后按放大后的尺寸计算边界", () => {
+    const result = clampPan({ scale: 2, x: -9999, y: -9999 }, wide, container);
+    expect(result).toEqual({ scale: 2, x: -1170, y: -600 });
+  });
+});
+
+describe("hiddenEdges", () => {
+  const container = { width: 300, height: 600 };
+  const wide = { width: 735, height: 600 };
+
+  it("依拖曳位置回报还有内容的一侧", () => {
+    expect(hiddenEdges(IDENTITY_VIEWPORT, wide, container)).toEqual({ left: false, right: true });
+    expect(hiddenEdges({ scale: 1, x: -200, y: 0 }, wide, container)).toEqual({
+      left: true,
+      right: true,
+    });
+    expect(hiddenEdges({ scale: 1, x: -435, y: 0 }, wide, container)).toEqual({
+      left: true,
+      right: false,
+    });
+  });
+
+  it("整张都看得到时没有提示", () => {
+    expect(hiddenEdges(IDENTITY_VIEWPORT, { width: 300, height: 90 }, container)).toEqual({
+      left: false,
+      right: false,
+    });
   });
 });
