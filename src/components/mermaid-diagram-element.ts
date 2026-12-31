@@ -9,6 +9,7 @@ import {
   zoomAt,
   zoomByStep,
 } from "@/toolkit/mermaid/panZoom";
+import { enterTopLayer, leaveTopLayer } from "@/toolkit/ui/topLayer";
 
 export interface MermaidIcons {
   copy: string;
@@ -377,11 +378,7 @@ class MermaidDiagramElement extends ShadowSlotElement {
 
     if (!this.isPanning) return;
     event.preventDefault();
-    this.viewport = panBy(
-      this.viewport,
-      event.clientX - previous.x,
-      event.clientY - previous.y,
-    );
+    this.viewport = panBy(this.viewport, event.clientX - previous.x, event.clientY - previous.y);
     this.applyViewport();
   }
 
@@ -444,16 +441,17 @@ class MermaidDiagramElement extends ShadowSlotElement {
 
     this.card?.classList.toggle("fullscreen", this.isFullscreen);
     this.card?.classList.toggle("exiting", this.isExiting);
+    if (this.card) {
+      if (this.isFullscreen) enterTopLayer(this.card);
+      else leaveTopLayer(this.card);
+    }
 
     this.applyViewport();
   }
 }
 
 function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
 function escapeAttr(value: string): string {
@@ -545,8 +543,9 @@ const MERMAID_CSS = `
   /* 只隐藏 shadow 内的容器；slot 分发进来的 <pre> 选择器够不到 */
   .source { display: none; }
   .fullscreen {
-    position: fixed; inset: 0; width: 100vw; height: 100vh; margin: 0;
-    border: none; border-radius: 0; z-index: var(--z-fullscreen);
+    position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; margin: 0;
+    /* border 与 color 用来盖掉 UA 的 [popover] 预设样式 */
+    border: none; color: inherit; border-radius: 0; z-index: var(--z-fullscreen);
     display: flex; flex-direction: column;
     background-color: var(--codeblock-overlay-bg); backdrop-filter: blur(8px);
     padding: 2rem; box-sizing: border-box; animation: fullscreenIn 0.3s ease-out;
@@ -557,6 +556,11 @@ const MERMAID_CSS = `
     border-radius: 0 0 0.5rem 0.5rem; touch-action: none;
   }
   .fullscreen .stage svg { max-width: none; }
+  /* 手机上外框边距太占宽度，直接铺满 */
+  @media screen and (max-width: 768px) {
+    .fullscreen { padding: 0; }
+    .fullscreen .header, .fullscreen .viewport { border-radius: 0; }
+  }
   @keyframes fullscreenIn {
     from { opacity: 0; transform: scale(0.95); }
     to { opacity: 1; transform: scale(1); }
