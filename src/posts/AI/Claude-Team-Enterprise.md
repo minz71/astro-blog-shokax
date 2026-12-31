@@ -1,6 +1,6 @@
 ---
-title: "從 Anthropic IPO 公開說明書看 Claude Team 與 Claude Enterprise 的方案差異"
-date: 2026-12-22
+title: "Claude Team 與 Claude Enterprise 的方案差異"
+date: 2026-12-30
 description: "從 Anthropic 的 IPO 公開說明書看用量計費與訂閱制的獲利邏輯，比較 Claude Team 與 Claude Enterprise 的計費、用量限制與權限差異，並附上 Enterprise 後台的實際操作畫面。"
 tags:
   - "Anthropic"
@@ -42,9 +42,42 @@ categories:
 
 就算 Anthropic 毛利夠厚，也還是有極限。如果每個人都整天開著 Agent 跑，固定的月費遲早會不夠付算力。S-1 的風險因素（Risk Factors）提到，公司過去調整過**用量限制（usage limits）和速率限制（rate limits）**，未來也可能再調整，並且承認有些調整曾經讓外界質疑公司揭露得不夠充分<sup>[3](#ref-3)</sup>。
 
-訂閱這一端可以靠用量限制控制成本，那麼企業這邊是怎麼收費的？
+## Claude Team 和 Claude Enterprise 都可以看到成員的使用紀錄
+
+兩種方案皆支援自訂 OTLP（OpenTelemetry Protocol），差別在於 Enterprise 可選擇由 Anthropic 代為保存，而 Team 只限使用 OTLP。採用 OTLP 時，只需在後台 Claude Code 的 Managed settings 填入符合 settings.json 格式的設定，即可讓客戶端將對話與使用紀錄傳送至指定端點。
+
+```json
+{
+  "env": {
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "",
+    "OTEL_EXPORTER_OTLP_HEADERS": "Authorization=Bearer ",
+    "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
+    "OTEL_LOGS_EXPORTER": "otlp",
+    "OTEL_LOG_USER_PROMPTS": "1",
+    "OTEL_METRICS_EXPORTER": "otlp",
+    "OTEL_RESOURCE_ATTRIBUTES": "deployment.environment=prod"
+  }
+}
+```
+
+詳細欄位可參考 [Claude Code settings schema](https://code.claude.com/docs/en/settings)
+
+Enterprise 一定會被記錄，如果是 Team 方案，可以在 claude code 查看 `$HOME\.claude\remote-settings.json` 有沒有被遠端設定。
+
+```ps1
+(Get-Content "$HOME\.claude\remote-settings.json" -Raw | ConvertFrom-Json).env | Select-Object * | Format-List
+```
+
+<img src="/images/AI/Claude-Team-Enterprise/Claude-Code-Remote-Settings-Telemetry.avif" alt="在 PowerShell 查看 remote-settings.json：列出組織遠端下發的 OTLP 環境變數" title="在 PowerShell 查看 remote-settings.json：列出組織遠端下發的 OTLP 環境變數" style="width: 90%;" />
+
+在 Anthropic 使用政策<sup>[19](#ref-19)</sup>中 High-risk AI Recommendations 的第 7 點指出，評估員工績效屬於高風險的 AI 使用行為。
+
+> Employment — screening, ranking, advancing, or rejecting candidates; hiring; promoting or demoting; setting or changing shifts, hours, or pay; evaluating a worker’s performance or behavior, including through disciplining, suspending, or terminating a worker.<sup>[19](#ref-19)</sup>
 
 ## Claude Team 與 Claude Enterprise 方案比較
+
+訂閱這一端可以靠用量限制控制成本，那麼企業這邊是怎麼收費的？
 
 下表是我依 2026 年 12 月 21 日的官方說明文件和定價頁<sup>[13](#ref-13)</sup>整理的。
 
@@ -54,11 +87,10 @@ categories:
 | **席位牌價**         | **Standard**：25／人／月（月繳）<br> **Premium**：125／人／月（月繳）                                                                              | **20／人／月（僅限年繳）**<sup>[13](#ref-13)</sup>                                                                                                                |
 | **內含 Token 配額**  | **含配額**：<br>• Standard：Pro 單次（5 小時）額度的 **1.25 倍**<br>• Premium：Pro 單次（5 小時）額度的 **6.25 倍** <br>兩者皆設有跨模型的每週上限 | **不含配額**<br>Chat、Claude Code、Cowork 的所有 Token 一律依**標準 API 費率**另計                                                                                |
 | **超額與用量計費**   | 達到上限後，可預購**超額用量額度**（Usage Credits）繼續使用                                                                                        | • 自助服務：**預先購買全組織共用的額度池**<br>• 銷售協助：**按月後付**                                                                                            |
-| **限流與排擠效應**   | **每位成員分開計算**、不可轉讓；單一成員達到上限不影響其他人                                                                                       | **沒有每席用量上限**；自助服務共用預付餘額，餘額歸零時**全組織都會停止服務**                                                                                      |
 | **身分與權限管理**   | 集中帳務管理、SSO、網域驗證、JIT 即時佈建、支出控制；角色**僅限內建角色**（User、Admin、Owner、Primary Owner）                                     | 包含 Team 的所有項目，另增：SCIM 跨網域身分識別管理、群組<sup>[16](#ref-16)</sup>、自訂角色（RBAC）<sup>[17](#ref-17)</sup>、模型存取控制<sup>[18](#ref-18)</sup> |
 | **資安、稽核與合規** | 商業資料隱私保護（預設不以客戶資料訓練模型）                                                                                                       | 包含 Team 的所有項目，另增：**稽核日誌（Audit Logs）、自訂資料保留、Compliance API、Analytics API、客戶自管加密金鑰（CMEK）、僅限美國境內推論、HIPAA 就緒與 BAA** |
 
-先看計費方式。Team 的月費包含用量，用到上限就先停下來，要繼續用才需要加購，花費比較好預期。Enterprise 的席位費不含用量，Token 全部照 API 費率另外計算<sup>[11](#ref-11)</sup>，用得越多，Anthropic 就收得越多，這就是開頭說的，靠企業客戶來維持利潤。
+Team 的月費包含用量，用到上限就先停下來，要繼續用才需要加購，花費比較好預期。Enterprise 的席位費不含用量，Token 全部照 API 費率另外計算<sup>[11](#ref-11)</sup>，用得越多，Anthropic 就收得越多，這就是開頭說的，靠企業客戶來維持利潤。
 
 那席位費買到的是什麼？Enterprise 比 Team 多出來的是<sup>[11](#ref-11)</sup>：
 
@@ -66,7 +98,7 @@ categories:
 - **稽核**：稽核日誌（Audit Logs）和 Compliance API 可以串接 SIEM，或留存給法務使用；Analytics API 可以用來看公司內部的導入狀況。
 - **資料與法規**：可以自己管理加密金鑰（CMEK）、限定只在美國境內推論，也支援 HIPAA／BAA。
 
-另外，如果是想解決**閒置席位**的問題，升級 Enterprise 並沒有幫助，因為每個席位還是要付固定費用。50 席以上走銷售協助，也許可以談到客製化的合約折扣；先不考慮這種情況的話，想要完全不付席位費，就只能直接用 API（Console）或透過雲端市集購買。
+另外，如果是想解決**閒置席位**的問題，升級 Enterprise 並沒有幫助，因為每個席位還是要付固定費用。50 席以上走銷售協助，也許可以談到客製化的合約折扣；先不考慮這種情況的話，想要完全不付席位費，就只能直接用 API（Console）或向其他有提供 Claude API 的供應商購買。
 
 ## 實際看看 Enterprise 後台
 
@@ -92,7 +124,7 @@ categories:
 >
 > 圖中帳戶顧問說「群組、自訂角色、SSO 是 Enterprise 才有的」，這句話只對了一部分。群組和自訂角色確實是 Enterprise 才有<sup>[16](#ref-16)</sup><sup>[17](#ref-17)</sup>，但官方說明寫得很清楚，Team 也支援 SSO<sup>[12](#ref-12)</sup>。
 >
-> 就算是 Claude 官方自己做的顧問，回答的還是自家方案的問題，一樣有可能答錯。
+> **就算是 Claude 官方自己做的顧問，回答的還是自家方案的問題，一樣有可能答錯。**
 
 ### 群組與自訂角色：誰可以管什麼
 
@@ -130,3 +162,4 @@ Enterprise 可以逐一決定組織能用哪些模型，也可以限制每個模
 16. <a id="ref-16"></a>[Anthropic Help Center: Manage groups and group spend limits on Enterprise plans](https://support.claude.com/en/articles/13799932-manage-groups-and-group-spend-limits-on-enterprise-plans)
 17. <a id="ref-17"></a>[Anthropic Help Center: Manage custom roles on Enterprise plans](https://support.claude.com/en/articles/13930452-manage-custom-roles-on-enterprise-plans)
 18. <a id="ref-18"></a>[Anthropic Help Center: Manage model access for your organization](https://support.claude.com/en/articles/15694740-manage-model-access-for-your-organization)
+19. <a id="ref-19"></a>[Anthropic: Acceptable Use Policy](https://www.anthropic.com/legal/aup)
