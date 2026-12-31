@@ -1,4 +1,5 @@
 import { ShadowSlotElement } from "./web-components-base";
+import { enterTopLayer, leaveTopLayer } from "@/toolkit/ui/topLayer";
 
 /**
  * code-block 自定义元素（P3 迁移自 CodeBlock.svelte 的 <svelte:options customElement="code-block" />）
@@ -233,6 +234,10 @@ class CodeBlockElement extends ShadowSlotElement {
   private renderFullscreenState() {
     this.root?.classList.toggle("fullscreen", this.isFullscreen);
     this.root?.classList.toggle("exiting", this.isExiting);
+    if (this.root) {
+      if (this.isFullscreen) enterTopLayer(this.root);
+      else leaveTopLayer(this.root);
+    }
 
     if (this.fullscreenBtn) {
       this.fullscreenBtn.dataset.fullscreen = this.isFullscreen ? "true" : "false";
@@ -340,8 +345,9 @@ const CODEBLOCK_CSS = `
   }
   .fullscreen {
     position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-    width: 100vw; height: 100vh; margin: 0; z-index: var(--z-fullscreen);
-    border-radius: 0; animation: fullscreenIn 0.3s ease-out;
+    width: 100vw; height: 100vh; height: 100dvh; margin: 0; z-index: var(--z-fullscreen);
+    /* border 与 color 用来盖掉 UA 的 [popover] 预设样式 */
+    border: none; color: inherit; border-radius: 0; animation: fullscreenIn 0.3s ease-out;
     display: flex; flex-direction: column; background-color: var(--codeblock-overlay-bg);
     backdrop-filter: blur(8px); padding: 2rem; box-sizing: border-box;
   }
@@ -353,6 +359,12 @@ const CODEBLOCK_CSS = `
   .fullscreen .content-container.collapsed { max-height: none !important; }
   .fullscreen .content-container::after { display: none; }
   .fullscreen ::slotted(pre) { border-radius: 0 0 0.5rem 0.5rem !important; }
+  /* 手机上外框边距太占宽度，直接铺满 */
+  @media screen and (max-width: 768px) {
+    .fullscreen { padding: 0; }
+    .fullscreen .header, .fullscreen .content-container { border-radius: 0; }
+    .fullscreen ::slotted(pre) { border-radius: 0 !important; }
+  }
   @keyframes fullscreenIn {
     from { opacity: 0; transform: scale(0.95); }
     to { opacity: 1; transform: scale(1); }

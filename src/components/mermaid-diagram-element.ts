@@ -1,14 +1,20 @@
 import { ShadowSlotElement } from "./web-components-base";
 import { renderMermaidSvg, themeSignature } from "@/toolkit/mermaid/mermaidRuntime";
 import {
+  clampPan,
+  fullscreenDiagramWidth,
+  hiddenEdges,
   IDENTITY_VIEWPORT,
+  inlineDiagramWidth,
   isIdentity,
   panBy,
+  type Size,
   toTransform,
   type Viewport,
   zoomAt,
   zoomByStep,
 } from "@/toolkit/mermaid/panZoom";
+import { enterTopLayer, leaveTopLayer } from "@/toolkit/ui/topLayer";
 
 export interface MermaidIcons {
   copy: string;
@@ -73,6 +79,10 @@ class MermaidDiagramElement extends ShadowSlotElement {
   private isFullscreen = false;
   private isExiting = false;
   private viewport: Viewport = IDENTITY_VIEWPORT;
+  /** 图表未缩放时的尺寸与可视区域，供平移边界计算 */
+  private diagramSize: Size = { width: 0, height: 0 };
+  private containerSize: Size = { width: 0, height: 0 };
+  private resizeObserver: ResizeObserver | null = null;
   private isPanning = false;
   /** 记录当前已渲染的主题，避免重复渲染 */
   private renderedTheme = "";
@@ -188,6 +198,15 @@ class MermaidDiagramElement extends ShadowSlotElement {
       vp.addEventListener("pointerup", (e) => this.endPointer(e));
       vp.addEventListener("pointercancel", (e) => this.endPointer(e));
       vp.addEventListener("pointerleave", (e) => this.endPointer(e));
+
+      // 旋转手机、侧栏收合、从隐藏的标签页切回来都会改变可用宽度
+      if (typeof ResizeObserver !== "undefined") {
+        this.resizeObserver = new ResizeObserver(() => {
+          this.layoutDiagram();
+          this.applyViewport();
+        });
+        this.resizeObserver.observe(vp);
+      }
     }
 
     this.keydownListener = (event: KeyboardEvent) => {
@@ -212,6 +231,8 @@ class MermaidDiagramElement extends ShadowSlotElement {
   protected override onDetach(): void {
     clearTimeout(this.copyTimer);
     clearTimeout(this.exitTimer);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     if (this.keydownListener) {
       window.removeEventListener("keydown", this.keydownListener);
       this.keydownListener = null;
@@ -393,7 +414,48 @@ class MermaidDiagramElement extends ShadowSlotElement {
     }
   }
 
+  /**
+   * 决定图表未缩放时的宽度。直接改 SVG 宽度而不是初始 scale：
+   * 卡片高度会跟着图表走，「还原缩放」也仍然等于 IDENTITY_VIEWPORT。
+   */
+  private layoutDiagram(): void {
+    const vp = this.viewportEl;
+    const svg = this.stageEl?.querySelector("svg");
+    if (!vp || !svg || this.status !== "ready") return;
+
+    const natural: Size = {
+      width: svg.viewBox.baseVal?.width ?? 0,
+      height: svg.viewBox.baseVal?.height ?? 0,
+    };
+    const style = getComputedStyle(vp);
+    const available: Size = {
+      width: vp.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      height: vp.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+    };
+
+    const width = this.isFullscreen
+      ? fullscreenDiagramWidth(natural, available)
+      : inlineDiagramWidth(natural, available.width, vp.clientWidth);
+    // mermaid 会在 SVG 上写死 max-width（= 原始宽度），覆写宽度时要一并放开
+    svg.style.width = width === null ? "" : `${width}px`;
+    svg.style.maxWidth = width === null ? `min(100%, ${natural.width}px)` : "none";
+
+    const rendered = width ?? Math.min(natural.width, available.width);
+    const height = natural.width > 0 ? (rendered * natural.height) / natural.width : 0;
+    this.diagramSize = { width: rendered, height };
+    this.containerSize = {
+      width: available.width,
+      // 文章内的卡片高度由图表撑开，改完宽度后就等于图表高度
+      height: this.isFullscreen ? available.height : height,
+    };
+  }
+
   private applyViewport(): void {
+    this.viewport = clampPan(this.viewport, this.diagramSize, this.containerSize);
+    const edges = hiddenEdges(this.viewport, this.diagramSize, this.containerSize);
+    this.viewportEl?.classList.toggle("more-left", edges.left);
+    this.viewportEl?.classList.toggle("more-right", edges.right);
+
     if (this.stageEl) this.stageEl.style.transform = toTransform(this.viewport);
     this.viewportEl?.classList.toggle("panning", this.isPanning);
     const reset = this.buttons.reset;
@@ -440,7 +502,13 @@ class MermaidDiagramElement extends ShadowSlotElement {
 
     this.card?.classList.toggle("fullscreen", this.isFullscreen);
     this.card?.classList.toggle("exiting", this.isExiting);
+    if (this.card) {
+      if (this.isFullscreen) enterTopLayer(this.card);
+      else leaveTopLayer(this.card);
+    }
 
+    // 必须在 class 与 hidden 都更新之后量，才拿得到正确的可用空间
+    this.layoutDiagram();
     this.applyViewport();
   }
 }
@@ -506,6 +574,14 @@ const MERMAID_CSS = `
     position: relative; overflow: hidden; padding: 1.25rem 1rem;
     min-height: 6rem; touch-action: pan-y;
   }
+  /* 图表超出可视范围时，该侧淡出，提示还能拖曳 */
+  .viewport::before, .viewport::after {
+    content: ""; position: absolute; top: 0; bottom: 0; width: 2rem; z-index: 1;
+    pointer-events: none; opacity: 0;
+  }
+  .viewport::before { left: 0; background: linear-gradient(to left, transparent, var(--mermaid-card-bg)); }
+  .viewport::after { right: 0; background: linear-gradient(to right, transparent, var(--mermaid-card-bg)); }
+  .viewport.more-left::before, .viewport.more-right::after { opacity: 1; }
   .viewport.interactive { cursor: grab; }
   .viewport.panning { cursor: grabbing; user-select: none; }
   .stage { transform-origin: 0 0; transition: transform 0.12s ease-out; will-change: transform; }
@@ -538,8 +614,9 @@ const MERMAID_CSS = `
   /* 只隐藏 shadow 内的容器；slot 分发进来的 <pre> 选择器够不到 */
   .source { display: none; }
   .fullscreen {
-    position: fixed; inset: 0; width: 100vw; height: 100vh; margin: 0;
-    border: none; border-radius: 0; z-index: var(--z-fullscreen);
+    position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; margin: 0;
+    /* border 与 color 用来盖掉 UA 的 [popover] 预设样式 */
+    border: none; color: inherit; border-radius: 0; z-index: var(--z-fullscreen);
     display: flex; flex-direction: column;
     background-color: var(--codeblock-overlay-bg); backdrop-filter: blur(8px);
     padding: 2rem; box-sizing: border-box; animation: fullscreenIn 0.3s ease-out;
@@ -549,7 +626,11 @@ const MERMAID_CSS = `
     flex: 1; background-color: var(--mermaid-card-bg);
     border-radius: 0 0 0.5rem 0.5rem; touch-action: none;
   }
-  .fullscreen .stage svg { max-width: none; }
+  /* 手机上外框边距太占宽度，直接铺满 */
+  @media screen and (max-width: 768px) {
+    .fullscreen { padding: 0; }
+    .fullscreen .header, .fullscreen .viewport { border-radius: 0; }
+  }
   @keyframes fullscreenIn {
     from { opacity: 0; transform: scale(0.95); }
     to { opacity: 1; transform: scale(1); }
