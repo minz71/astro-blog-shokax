@@ -1,0 +1,239 @@
+---
+title: "遠端電腦軟體介紹"
+date: 2027-01-02
+description: "從「要不要先建立虛擬內網」和「被遠端的電腦需不需要登入帳號」兩個角度，比較 AnyDesk、RustDesk、Chrome Remote Desktop、Parsec、Windows 遠端桌面與 Moonlight + Sunshine，並說明共用電腦上該怎麼選。"
+tags:
+  - "remote"
+categories:
+  - "software"
+
+---
+
+import HexoLinksTag from "@/components/post/HexoLinksTag.astro";
+
+遠端電腦的軟體很多，我分為以下面向：
+
+1. 需不需要處理虛擬內部網路（Tailscale、ZeroTier）
+2. 被遠端的電腦要不要登入帳號，例如不能在公用電腦上留下自己的 Google 帳號或 Parsec 帳號
+
+**建議同時使用多個遠端軟體，避免單一軟體斷線或被封鎖時，連不回去電腦。**
+
+## 快速比較
+
+| 工具 | 連線方式 | 要登入帳號嗎 | 裝在共用電腦 |
+| --- | --- | --- | --- |
+| AnyDesk | 裝了就能用 | 不用 | 適合 |
+| Chrome Remote Desktop | 裝了就能用 | 兩端都要，Google 帳號 | 不建議 |
+| Parsec | 裝了就能用 | 兩端都要，Parsec 帳號 | 不建議，同帳號的裝置可以互連 |
+| Windows 遠端桌面（RDP） | 要先把網路接起來 | 不用，使用該電腦的 Windows 帳號 | 可以，但同時只能一個人使用 |
+| RustDesk | 裝了就能用，搭配虛擬內網延遲更低 | 被遠端的電腦不用；手上的電腦用公用伺服器時要 | 適合 |
+| Moonlight + Sunshine | 要先把網路接起來 | 不用，以 PIN 配對 | 可以，管理介面要設密碼 |
+
+
+## 一、裝了就能使用的軟體
+
+### AnyDesk
+
+<HexoLinksTag
+  links={[
+    {
+      url: "https://anydesk.com/",
+      title: "AnyDesk",
+      desc: "免登入的商用遠端桌面軟體",
+      author: "AnyDesk",
+      avatar:
+        "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/5d/06/a6/5d06a665-0120-194a-b06a-da5adcd6e0fc/AppIcon-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/512x512bb.jpg",
+      color: "#e9546b",
+    },
+  ]}
+/>
+
+**可以完全不用登入帳號**，是 IT 支援常用的工具。在被遠端的電腦設定無人值守密碼後，沒有人在場也能連線。不過這是商用軟體，免費版會偵測商業用途，若被判定為商業用途就會斷線。
+
+### Chrome Remote Desktop
+
+<HexoLinksTag
+  links={[
+    {
+      url: "https://remotedesktop.google.com/",
+      title: "Chrome Remote Desktop",
+      desc: "Google 的免費遠端桌面",
+      author: "Chrome Remote Desktop",
+      avatar: "https://www.gstatic.com/chromoting/chromoting_logo_192.png",
+      color: "#e9546b",
+    },
+  ]}
+/>
+
+**免費**，但是兩端都要登入 Google 帳號，所以不適合在共用電腦上使用。可以登入 Google 帳號後設定 PIN，之後就能從任何裝置連線。也可以使用「遠端支援」功能，對方產生一次性代碼給你，適合臨時幫其他人處理問題。
+
+### Parsec
+
+<HexoLinksTag
+  links={[
+    {
+      url: "https://parsec.app/",
+      title: "Parsec",
+      desc: "低延遲的遠端桌面與遊戲串流",
+      author: "Parsec",
+      avatar: "https://parsec.app/favicon.ico",
+      color: "#e9546b",
+    },
+  ]}
+/>
+
+個人用途免費，兩端都要登入 Parsec 帳號，所以不適合在共用電腦上使用。可以將其他人添加好友，可以連線到好友的電腦，但是權限控制很簡易。目前只有 Android 有 APP 版本，沒有 iOS 版本。
+
+---
+
+## 二、需要先把網路接起來的方案
+
+RDP 和 Moonlight 這類工具只負責傳送遠端畫面，做法是讓被遠端的電腦自己當伺服器，所以兩台電腦要能直接連到對方才行。在同一個區網裡可以直接使用；如果人在外面，就需要先把兩邊的網路接起來。
+
+不建議把 RDP 或串流的 port 直接開放到公開的網際網路上，這樣會被掃描和攻擊。比較安全的做法是用 Tailscale 或 ZeroTier 建立**虛擬內網**，兩端裝好之後就像待在同一個區網裡，不需要固定 IP，也不用設定 port forwarding。
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as 手上的電腦<br/>（路由器後面）
+    participant S as 協調伺服器
+    participant R as 中繼伺服器
+    participant B as 被遠端的電腦<br/>（路由器後面）
+
+    Note over A,B: 兩台電腦都在路由器後面，外面的連線進不來
+    A->>S: 主動連出去，登記自己的對外位址
+    B->>S: 主動連出去，登記自己的對外位址
+    S-->>A: 告知 B 的對外位址
+    S-->>B: 告知 A 的對外位址
+
+    Note over A,B: 打洞：雙方同時向對方送出封包
+    A->>B: 送出 UDP 封包，A 的路由器因此放行 B 的回應
+    B->>A: 送出 UDP 封包，B 的路由器因此放行 A 的回應
+
+    alt 打洞成功
+        A->>B: 直接連線（P2P），延遲低
+    else 打洞失敗，路由器或防火牆限制較嚴
+        A->>R: 加密後的流量
+        R->>B: 代為轉送
+        Note over A,B: 仍然連得上，但延遲較高
+    end
+```
+
+連上之後可以確認目前是直連還是中繼，中繼的遠端畫面延遲會明顯變高：
+
+- Tailscale 用 `tailscale status`，會顯示 `direct` 或 `relay`；
+- ZeroTier 用 `zerotier-cli peers`，會顯示 `DIRECT` 或 `RELAY`。
+
+### 先把網路接起來：Tailscale 與 ZeroTier
+
+<HexoLinksTag
+  links={[
+    {
+      url: "https://tailscale.com/",
+      title: "Tailscale",
+      desc: "以 WireGuard 為基礎的虛擬內網",
+      author: "Tailscale",
+      avatar: "https://tailscale.com/favicon.svg",
+      color: "#e9546b",
+    },
+    {
+      url: "https://zerotier.com/",
+      title: "ZeroTier",
+      desc: "用 Network ID 加入的虛擬內網",
+      author: "ZeroTier",
+      avatar: "https://www.zerotier.com/wp-content/uploads/2024/10/icon.svg",
+      color: "#e9546b",
+    },
+  ]}
+/>
+
+兩者都能把分散在各地的裝置接成一個虛擬內網，個人使用也都有免費方案。簡單來說，自己的裝置用 Tailscale 最方便；裝置不方便登入帳號時，ZeroTier 會比較合適。
+
+- **Tailscale** 的用法是在每台裝置上登入同一個帳號，登入後裝置就會自動出現在你的網路裡，幾乎不需要設定。它底層使用 WireGuard。
+
+- **ZeroTier** 則是在裝置上輸入一組 Network ID，再由管理者到後台授權，裝置本身不用登入帳號，只有管理者需要。它模擬的是一個虛擬的乙太網路，裝置就像接在同一台交換器上，所以需要區網廣播的軟體（例如部分遊戲的區網連線）也能使用。
+
+要裝在共用電腦上時，可以多留意一點：虛擬內網是雙向的，那台電腦連得進來，同樣也能連到內網裡的其他裝置。用 Tailscale 的話，建議不要登入個人帳號，改用帶 tag 的 auth key 讓它加入，再用 ACL 限制它不能主動連到其他裝置。ZeroTier 雖然不用登入帳號，但加入後預設仍能和同網路的裝置互通，建議再用 Flow Rules 做限制。
+
+### Windows 遠端桌面（RDP）
+
+**不用另外登入帳號，直接使用被遠端電腦上的 Windows 帳號密碼。** RDP 是 Windows 內建的方案，使用前先到「設定 > 系統 > 遠端桌面」開啟功能即可。要留意的是，被遠端的電腦需要是 **Windows 專業版**以上的版本，家用版沒辦法當被遠端的那一端。
+
+連線時有兩種客戶端可以選：
+
+- **mstsc.exe**：內建的遠端桌面連線，輸入區網、Tailscale 或 ZeroTier 的 IP 就能連
+- **Windows App**：微軟用來取代 Microsoft Remote Desktop app 的新客戶端，支援 Windows、macOS、iOS、Android 與瀏覽器
+
+另外有 RDP 有幾個特性：
+
+- 非 Server 版的 Windows 同一時間只能一個人使用，遠端登入時本機畫面會被鎖定
+- [RDP 會依畫面內容分開處理](https://learn.microsoft.com/en-us/azure/virtual-desktop/graphics-encoding)：文字用專屬的編碼方式，影片等變動頻繁的區域才用影像編碼。所以辦公、寫程式時占用的頻寬低、文字也清晰，但看影片或玩遊戲就不如 Moonlight 流暢
+
+### RustDesk
+
+<HexoLinksTag
+  links={[
+    {
+      url: "https://rustdesk.com/",
+      title: "RustDesk",
+      desc: "可自架伺服器的開源遠端桌面",
+      author: "RustDesk",
+      avatar: "https://raw.githubusercontent.com/rustdesk/rustdesk/master/res/logo.svg",
+      color: "#e9546b",
+    },
+  ]}
+/>
+
+RustDesk 會放在這一節，是因為它可以自架伺服器，而使用公用伺服器時延遲通常比較明顯。如果先建立好虛擬內網，再用 RustDesk 連線，延遲就能改善不少。
+
+帳號方面，被遠端的電腦不用登入。你手上的電腦如果使用公用伺服器，會需要登入帳號；改用**自架伺服器或 IP 直連**就沒有這個限制。搭配虛擬內網時，只要開啟 IP 直連，再輸入 Tailscale 或 ZeroTier 的 IP 就能連線，連伺服器都不用架。
+
+- 開源免費，不會因為「偵測到商業用途」而被中斷連線
+- P2P 直連與端對端加密，支援 VP8 / VP9 / AV1 軟編與 H.264 / H.265 硬編
+- 檔案傳輸、剪貼簿同步、TCP tunneling、多螢幕、工作階段錄影
+- Windows 端可以免安裝、免管理員權限直接執行，像是 AnyDesk 那樣，適合臨時支援；要長期無人值守則建議安裝成服務
+
+### Moonlight + Sunshine
+
+<HexoLinksTag
+  links={[
+    {
+      url: "https://moonlight-stream.org/",
+      title: "Moonlight",
+      desc: "串流客戶端，裝在手上的裝置",
+      author: "Moonlight",
+      avatar: "https://moonlight-stream.org/images/moonlight.svg",
+      color: "#e9546b",
+    },
+    {
+      url: "https://sunshine.lizardbyte.dev/",
+      title: "Sunshine",
+      desc: "串流伺服器，裝在被遠端的電腦",
+      author: "Sunshine",
+      avatar: "https://sunshine.lizardbyte.dev/assets/sunshine.svg",
+      color: "#e9546b",
+    },
+  ]}
+/>
+
+Moonlight 和 Sunshine 是一組開源的低延遲串流方案：被遠端的電腦安裝 **Sunshine**，手上的裝置安裝 **Moonlight**。兩端都不用登入帳號，第一次連線時用 PIN 配對即可，搭配 Tailscale 或 ZeroTier，在外面也能串流家裡的電腦。
+
+它原本是為遊戲串流設計的，所以畫面的流暢度和畫質都比一般遠端桌面好：
+
+- 支援 4K、HDR 與高更新率
+- NVIDIA、AMD、Intel 的硬體編碼都能使用
+- 客戶端選擇多，Steam Deck、Android 掌機、Apple TV、手機都能用
+
+相對地，它沒有檔案傳輸、剪貼簿同步這類功能，比較不適合用來管理電腦或幫別人處理問題。
+
+如果被遠端的電腦沒有接螢幕，或想讓串流畫面配合手上裝置的解析度，可以再搭配虛擬螢幕。常見的做法是安裝 Parsec VDD，透過 ParsecVDisplay 就能單獨使用，不需要登入 Parsec 帳號。不過 Parsec VDD 不支援 HDR，不在預設清單裡的解析度也要自己新增；有這些需求時，可以改用支援 HDR 的虛擬螢幕驅動，或是 Sunshine 的分支 Apollo。社群的分支不少，選擇前建議先確認維護狀況。
+
+---
+
+## 需不需要登入帳號?
+
+需要登入帳號的遠端工具，帳號會留在被遠端的那台電腦上，而同一個帳號底下的裝置通常可以互相連線。以 Parsec 為例，同帳號的裝置若沒有另外調整權限，互連時不需要對方按同意。所以把帳號留在實驗室或公司的共用電腦上，其他使用那台電腦的人就有機會反過來連回你的電腦。Parsec 和 Chrome Remote Desktop 這類工具用來管理自己的多台電腦很順手，但比較適合只裝在完全屬於自己的裝置上。
+
+如果是共用電腦，或單純幫別人處理問題，AnyDesk 或 RustDesk 這類免登入的工具會更合適。被遠端的電腦只提供一組 ID 和密碼，不會留下你的帳號，別人也沒辦法從那台電腦連回來。
+
+
